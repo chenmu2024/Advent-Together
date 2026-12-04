@@ -1,0 +1,7 @@
+name = "advent-together"
+compatibility_date = "2025-11-01"
+pages_build_output_dir = "./dist"
+# Create exactly one D1 database and add binding DB in the Pages dashboard.
+# Production payments remain disabled. Do not commit secrets.
+[vars]
+PAYMENTS_ENABLED = "false"

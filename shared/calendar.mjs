@@ -1,0 +1,21 @@
+export const freeThemes=['classic','winter','gingerbread','sugar','aurora','nordic'];
+export const themeNames={classic:'Classic Christmas',winter:'Winter Village',gingerbread:'Gingerbread Land',sugar:'Sugar Wonderland',aurora:'Northern Lights',nordic:'Nordic Christmas',gold:'Golden Calendar',crystal:'Crystal Palace',village:'Christmas Village',royal:'Royal Edition'};
+export function dayAt(timezone, date=new Date()){
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date).map(x=>[x.type,x.value]));
+ return p.year+'-'+p.month+'-'+p.day;
+}
+export function addDays(date,n){ const d=new Date(date+'T00:00:00Z'); if(!Number.isFinite(d.getTime()) || d.toISOString().slice(0,10)!==date)throw Error('Invalid date');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+export function duration(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000)+1}
+export function datesFor(mode,today,start,days){
+ const y=Number(today.slice(0,4)); const christmas=y+'-12-24';
+ if(mode==='classic')return {start:y+'-12-01',days:24};
+ if(mode==='today'){const end=today>christmas?(y+1)+'-12-24':christmas;const n=duration(today,end);if(n<1||n>31)throw Error('Choose a custom calendar outside the Christmas season');return {start:today,days:n}}
+ if(mode==='newyear'){const end=(y+1)+'-01-01';const first=today>y+'-12-24'?today:y+'-12-25';return {start:first,days:duration(first,end)}}
+ if(!['7','12','custom'].includes(mode))throw Error('Unknown calendar mode');
+ const first=start||today;addDays(first,0);
+ const count=mode==='custom'?Number(days):Number(mode);
+ if(!Number.isInteger(count)||count<1||count>31||Math.abs(duration(today,first))>370)throw Error('Choose 1–31 days within one year');
+ return {start:first,days:count};
+}
+export function isUnlocked(cal,door,now=new Date()){return Number.isInteger(door)&&door>=0&&door<cal.days&&addDays(cal.start_date,door)<=dayAt(cal.timezone,now)}
+export function recommend(today){const m=today.slice(5);if(m>='12-25')return 'newyear';if(m>='12-02'&&m<='12-24')return 'today';return 'classic'}

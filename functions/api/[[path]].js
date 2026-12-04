@@ -1,0 +1,137 @@
+import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
+import {products} from '../../shared/catalog.mjs';
+const ttl=365*24*60*60*1000;
+const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
+const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
+const now=()=>Date.now();
+const ok=(data,status=200,cookie)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff',...(cookie?{'Set-Cookie':cookie}:{})}});
+const err=(message,status=400)=>ok({error:message},status);
+const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+const validId=s=>typeof s==='string'&&/^[a-f0-9]{48}$/.test(s);
+const cookie=(s,secure)=>'at_session='+s+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000'+(secure?'; Secure':'');
+const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
+async function session(db,request){
+ const s=request.headers.get('Cookie')?.match(/(?:^|; )at_session=([a-f0-9]{48})(?:;|$)/)?.[1];if(!s)return null;
+ return (await stmt(db,'SELECT guest_id FROM sessions WHERE hash=? AND expires_at>?',await hash(s),now()).first())?.guest_id||null;
+}
+async function rate(db,subject,action,limit){
+ const bucket=Math.floor(now()/3600000);
+ const r=await stmt(db,'INSERT INTO rate_limits(subject,bucket,action,hits) VALUES(?,?,?,1) ON CONFLICT(subject,bucket,action) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits',subject,bucket,action,limit).first();
+ return !!r;
+}
+async function challenge(env,body,request){
+ if(env.ALLOW_UNPROTECTED_DEV==='true')return true;
+ if(!env.TURNSTILE_SECRET||typeof body.turnstileToken!=='string')return false;
+ const data=new URLSearchParams({secret:env.TURNSTILE_SECRET,response:body.turnstileToken});
+ const res=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:data});
+ const result=await res.json();return result.success===true&&result.hostname===new URL(request.url).hostname;
+}
+async function newGuest(db,secure){const id=token(),recover=token(),s=token();await db.batch([stmt(db,'INSERT INTO guests VALUES(?,?,?)',id,await hash(recover),now()),stmt(db,'INSERT INTO sessions VALUES(?,?,?)',await hash(s),id,now()+ttl)]);return {id,recover,cookie:cookie(s,secure)}}
+async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SELECT * FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?',id,now()).first()}
+function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
+export async function onRequest({request,env,params}){
+ const u=new URL(request.url),path=(params.path||[]).join('/'),db=env.DB,method=request.method;
+ if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',paymentsEnabled:false,devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
+ if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:false});
+ if(!db)return err('Calendar service has not been configured.',503);
+ try{
+ let guest=await session(db,request),newCookie,recovery;
+ let b={};
+ if(method==='POST'){
+  if(request.headers.get('Origin')!==u.origin)return err('Invalid origin',403);
+  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return err('JSON required',415);
+  const raw=await request.text();if(raw.length>12000)return err('Request too large',413);
+  try{b=JSON.parse(raw)}catch{return err('Invalid JSON')}
+  if(!b||typeof b!=='object'||Array.isArray(b))return err('Invalid request');
+ }
+ if(path==='recover'&&method==='POST'){
+  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  const ip=request.headers.get('CF-Connecting-IP')||'unknown';
+  if(!(await rate(db,await hash(ip),'recover',12)))return err('Try again later',429);
+  if(!validId(b.code))return err('Invalid recovery code');
+  const found=await stmt(db,'SELECT id FROM guests WHERE recovery_hash=?',await hash(b.code)).first();if(!found)return err('Invalid recovery code',404);
+  const s=token();await db.batch([stmt(db,'DELETE FROM sessions WHERE guest_id=?',found.id),stmt(db,'INSERT INTO sessions VALUES(?,?,?)',await hash(s),found.id,now()+ttl)]);
+  return ok({restored:true},200,cookie(s,u.protocol==='https:'));
+ }
+ if(path==='my'&&method==='GET'){if(!guest)return ok({calendars:[]});const rows=await stmt(db,'SELECT id,name,theme,start_date,days,expires_at FROM calendars WHERE owner_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 100',guest,now()).all();return ok({calendars:rows.results})}
+ if(path==='orders'&&method==='GET'){if(!guest)return ok({orders:[]});const rows=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE buyer_id=? ORDER BY created_at DESC LIMIT 100',guest).all();return ok({orders:rows.results})}
+ if(path==='checkout'&&method==='POST')return err('Purchases are not enabled. You can still send a free gift.',503);
+ if(path.startsWith('webhooks/'))return err('Payment integration not configured',503);
+ if(path==='create'&&method==='POST'){
+  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'create-ip',30)))return err('Too many requests',429);
+  const name=clean(b.name,60),theme=b.theme,mode=b.mode,timezone=clean(b.timezone,80);
+  if(!name||!freeThemes.includes(theme))return err('Enter a name and choose a free theme');
+  let date;try{date=datesFor(mode,dayAt(timezone),b.start,b.days)}catch(e){return err(e.message)}
+  const relationship=['friends','couple','family','group'].includes(b.relationship)?b.relationship:'friends';
+  const per=relationship==='couple'?31:relationship==='family'?12:3;
+  if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
+  if(!(await rate(db,guest,'create',10)))return err('Too many calendars',429);
+  const id=token();
+  await stmt(db,'INSERT INTO calendars(id,owner_id,name,theme,mode,timezone,start_date,days,relationship,per_guest,multi,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,guest,name,theme,mode,timezone,date.start,date.days,relationship,per,b.multi===true?1:0,now(),now()+ttl).run();
+  return ok({id,recovery},201,newCookie);
+ }
+ const [type,id,action]=path.split('/');
+ if(type!=='calendar')return err('Not found',404);
+ const c=await getCalendar(db,id);if(!c)return err('Calendar not found or expired',404);
+ const owner=guest===c.owner_id;
+ if(method==='GET'&&!action){
+  const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL AND hidden=0 GROUP BY door',id).all();
+  return ok({calendar:publicCalendar(c),owner,counts:count.results,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
+ }
+ if(method==='GET'&&action==='own-messages'){
+  if(!guest)return ok({messages:[]});
+  const rows=await stmt(db,'SELECT id,door,sender_name,body,paper,sticker,wrapping FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL',id,guest).all();
+  return ok({messages:rows.results});
+ }
+ if(method==='GET'&&action==='open'){
+  const door=Number(u.searchParams.get('door'));
+  if(!owner)return err('Only the calendar owner can open gifts',403);
+  if(!isUnlocked(c,door))return err('This door is still locked',403);
+  const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok({messages:rows.results});
+ }
+ if(method==='POST'&&action==='message'){
+  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'message-ip',60)))return err('Too many requests',429);
+  const door=Number(b.door),body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
+  if(!Number.isInteger(door)||door<0||door>=c.days||!body)return err('Choose a door and write a message');
+  if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
+  if(!(await rate(db,guest,'message',40)))return err('Too many messages',429);
+  const mid=token(),paper=['ivory','rose','blue','green'].includes(b.paper)?b.paper:'ivory',sticker=['star','heart','snow','tree'].includes(b.sticker)?b.sticker:'star';
+  const r=await stmt(db,`INSERT INTO messages(id,calendar_id,sender_id,door,sender_name,body,wrapping,paper,sticker,created_at)
+ SELECT ?,?,?,?,?,?,'classic',?,?,? WHERE EXISTS(SELECT 1 FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?)
+ AND (SELECT COUNT(*) FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL)<CASE WHEN ?=1 THEN 30 ELSE 1 END
+ AND NOT EXISTS(SELECT 1 FROM messages WHERE calendar_id=? AND door=? AND sender_id=? AND deleted_at IS NULL)
+ AND (SELECT COUNT(DISTINCT door) FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL)<?`,mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,c.multi,id,door,guest,id,guest,c.per_guest).run();
+  if(!r.meta.changes)return err('That door is full or your message limit has been reached.',409);
+  return ok({id:mid,recovery},201,newCookie);
+ }
+ if(method==='POST'&&action==='edit'){
+  if(!guest)return err('Not authorized',403);
+  const m=await stmt(db,'SELECT door FROM messages WHERE id=? AND calendar_id=? AND sender_id=? AND deleted_at IS NULL',b.message,id,guest).first();
+  if(!m||isUnlocked(c,m.door))return err('Only your own unopened messages may be changed',403);
+  if(b.remove===true)await stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]' WHERE id=? AND sender_id=?",now(),b.message,guest).run();
+  else{const body=clean(b.body,500);if(!body)return err('Message is empty');await stmt(db,'UPDATE messages SET body=? WHERE id=? AND sender_id=?',body,b.message,guest).run()}
+  return ok({saved:true});
+ }
+ if(method==='POST'&&action==='report'){
+  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie}
+  if(!(await rate(db,guest,'report',5)))return err('Too many reports',429);
+  const reason=clean(b.reason,500);if(!reason)return err('Please enter a reason');
+  await stmt(db,'INSERT INTO reports(id,calendar_id,reporter_id,reason,created_at) VALUES(?,?,?,?,?)',token(),id,guest,reason,now()).run();return ok({received:true},201,newCookie);
+ }
+ if(!owner)return err('Not authorized',403);
+ if(method==='POST'&&action==='settings'){
+  if(!freeThemes.includes(b.theme))return err('Choose a free theme');
+  await stmt(db,'UPDATE calendars SET theme=?,multi=? WHERE id=? AND owner_id=?',b.theme,b.multi===true?1:0,id,guest).run();return ok({saved:true});
+ }
+ if(method==='POST'&&action==='hide'){
+  await stmt(db,'UPDATE messages SET hidden=1 WHERE id=? AND calendar_id=?',b.message,id).run();return ok({saved:true});
+ }
+ if(method==='POST'&&action==='delete'){
+  await db.batch([stmt(db,'UPDATE calendars SET deleted_at=? WHERE id=? AND owner_id=?',now(),id,guest),stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]',sender_name='[deleted]' WHERE calendar_id=?",now(),id)]);return ok({deleted:true});
+ }
+ return err('Not found',404);
+ }catch(e){console.error('API failure',e?.name||'Error');return err('Service temporarily unavailable. Please retry.',503)}
+}
