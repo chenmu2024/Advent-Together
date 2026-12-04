@@ -20,6 +20,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: node --check 'functions/api/[[path]].js'
+      - run: node --check shared/commerce.mjs
       - run: python3 tests/db_test.py
       - run: npm run build
       - run: node scripts/check-dist.mjs

@@ -1,5 +1,5 @@
-import {createSandboxCheckout,parseSandboxWebhook,matchesCompleted,verifySandboxPayment,cents} from '../../shared/waffo.mjs';
-import {products,gifts,upgrades} from '../../shared/catalog.mjs';
+import {createSandboxCheckout,parseSandboxWebhook,matchesCompleted,verifySandboxPayment,cents} from './waffo.mjs';
+import {products,gifts,upgrades} from './catalog.mjs';
 const st=(db,s,...args)=>db.prepare(s).bind(...args);
 export function sandboxReady(env){return env.APP_ENV==='test'&&env.WAFFO_SANDBOX_ENABLED==='true'&&!!env.WAFFO_TEST_MERCHANT_ID&&!!env.WAFFO_TEST_PRIVATE_KEY&&!!env.WAFFO_TEST_STORE_ID&&!!env.WAFFO_TEST_PRODUCTS;}
 const giftSkus=new Set(gifts.map(x=>x.sku));

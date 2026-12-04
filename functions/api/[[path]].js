@@ -1,6 +1,6 @@
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
-import {sandboxReady,startSandboxCheckout,handleSandboxWebhook,ownedSkus,permittedTheme} from './commerce.js';
+import {sandboxReady,startSandboxCheckout,handleSandboxWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
