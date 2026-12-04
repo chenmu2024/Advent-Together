@@ -2,7 +2,13 @@ name = "advent-together"
 compatibility_date = "2025-11-01"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "./dist"
-# Create exactly one D1 database and add binding DB in the Pages dashboard.
+# Single D1 binding for the Pages application; no secrets in this file.
 # Production payments remain disabled. Do not commit secrets.
 [vars]
 PAYMENTS_ENABLED = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "advent-together"
+database_id = "d1f9d52d-4ebf-4aca-bc62-1c1042cb58c1"
+migrations_dir = "migrations"
