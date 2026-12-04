@@ -1,0 +1,1 @@
+export function GET({site}){const enabled=!!site&&import.meta.env.PUBLIC_RELEASE_INDEX==='true';return new Response(enabled?'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: '+new URL('/sitemap.xml',site).href+'\n':'User-agent: *\nDisallow: /api/\n',{headers:{'Content-Type':'text/plain'}})}

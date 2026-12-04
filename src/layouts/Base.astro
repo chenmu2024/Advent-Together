@@ -1,0 +1,23 @@
+---
+import '../styles/global.css';
+const {title,description,index=true}=Astro.props;
+const canonical=Astro.site?new URL(Astro.url.pathname,Astro.site).href:null;
+const allow=index && !!Astro.site && import.meta.env.PUBLIC_RELEASE_INDEX==='true';
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{title} | Advent Together</title><meta name="description" content={description}/>
+<meta name="robots" content={allow?'index,follow':'noindex,nofollow'}/>
+{canonical&&<link rel="canonical" href={canonical}/>}
+<meta property="og:title" content={title+' | Advent Together'}/><meta property="og:description" content={description}/>
+<meta property="og:type" content="website"/><meta name="theme-color" content="#153b35"/>
+<link rel="icon" type="image/svg+xml" href="/mark.svg"/>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><a class="brand" href="/"><img src="/mark.svg" width="36" height="36" alt=""/><span>advent<span class="brand-accent">together</span><small>THE LITTLE THINGS MATTER</small></span></a><nav aria-label="Main"><a href="/demo">Try a demo</a><a href="/gift-shop">Gift shop</a><a href="/my-calendars">My calendars</a><a class="nav-join" href="/join">Join a friend ↗</a></nav></header>
+<main id="main"><slot/></main>
+<footer class="site-footer"><div><a class="brand" href="/">✦ Advent Together</a><p>Small surprises. Big feelings.</p><p>Independent, ad-free, no subscriptions.</p></div><div class="footer-links"><a href="/how-it-works">How it works</a><a href="/advent-calendar-maker">Calendar maker</a><a href="/christmas-countdown">Christmas countdown</a><a href="/new-year-calendar">New Year calendar</a><a href="/christmas-messages-for-friends">Christmas wishes</a><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/cookies">Cookies</a><a href="/refund-policy">Refunds</a><a href="/contact">Contact</a><a href="/about">About</a></div><small>© {new Date().getFullYear()} Advent Together</small></footer>
+</body></html>
