@@ -30,7 +30,7 @@ async function newGuest(db,secure){const id=token(),recover=token(),s=token();aw
 async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SELECT * FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?',id,now()).first()}
 function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
- const u=new URL(request.url),path=(params.path||[]).join('/'),db=env.DB,method=request.method;
+ const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
  if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',paymentsEnabled:false,devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:false});
  if(!db)return err('Calendar service has not been configured.',503);
@@ -84,8 +84,14 @@ export async function onRequest({request,env,params}){
   const rows=await stmt(db,'SELECT id,door,sender_name,body,paper,sticker,wrapping FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL',id,guest).all();
   return ok({messages:rows.results});
  }
+ if(method==='GET'&&action==='archive'){
+  if(!owner)return err('Not authorized',403);
+  const last=Array.from({length:c.days},(_,i)=>isUnlocked(c,i)).lastIndexOf(true);
+  const rows=await stmt(db,'SELECT id,door,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door<=? AND deleted_at IS NULL AND hidden=0 ORDER BY door,created_at',id,last).all();
+  return ok({messages:rows.results});
+ }
  if(method==='GET'&&action==='open'){
-  const door=Number(u.searchParams.get('door'));
+  const rawDoor=u.searchParams.get('door');const door=rawDoor===null?NaN:Number(rawDoor);
   if(!owner)return err('Only the calendar owner can open gifts',403);
   if(!isUnlocked(c,door))return err('This door is still locked',403);
   const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok({messages:rows.results});

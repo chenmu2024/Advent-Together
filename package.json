@@ -13,7 +13,9 @@
     "astro": "^5.16.0",
     "@astrojs/react": "^4.4.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "qrcode": "1.5.4",
+    "@waffo/pancake-ts": "0.25.0"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

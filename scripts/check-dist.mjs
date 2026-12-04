@@ -1,0 +1,2 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import {routes} from '../src/lib/routes.mjs';
+assert.equal(routes.length,36);for(const r of routes){const dir=r.path?'dist/'+r.path:'dist';const p=fs.existsSync(dir+'/index.html')?dir+'/index.html':'dist/'+r.path+'.html';assert.ok(fs.existsSync(p),'Missing '+r.path);const html=fs.readFileSync(p,'utf8');assert.match(html,/<title>/);assert.match(html,/noindex/);assert.ok(!html.includes('WAFFO_PRIVATE_KEY'))}console.log('36 route templates and preview indexing checked');
