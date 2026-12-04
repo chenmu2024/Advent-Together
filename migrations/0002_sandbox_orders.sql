@@ -1,0 +1,10 @@
+ALTER TABLE orders ADD COLUMN request_key TEXT;
+ALTER TABLE orders ADD COLUMN provider_order TEXT;
+ALTER TABLE orders ADD COLUMN provider_product TEXT;
+ALTER TABLE orders ADD COLUMN recovery_hash TEXT;
+ALTER TABLE orders ADD COLUMN charged_cents INTEGER;
+ALTER TABLE orders ADD COLUMN environment TEXT NOT NULL DEFAULT 'test';
+CREATE UNIQUE INDEX orders_request_key ON orders(buyer_id,request_key);
+CREATE UNIQUE INDEX orders_recovery_hash ON orders(recovery_hash);
+CREATE UNIQUE INDEX orders_provider_order ON orders(provider_order);
+CREATE INDEX entitlements_calendar ON entitlements(calendar_id,sku,revoked_at);

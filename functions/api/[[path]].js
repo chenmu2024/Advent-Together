@@ -1,5 +1,6 @@
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
+import {sandboxReady,startSandboxCheckout,handleSandboxWebhook,ownedSkus,permittedTheme} from './commerce.js';
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -31,9 +32,10 @@ async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SE
 function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
- if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',paymentsEnabled:false,devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
+ if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',paymentsEnabled:false,sandboxEnabled:sandboxReady(env),devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:false});
  if(!db)return err('Calendar service has not been configured.',503);
+ if(path==='webhooks/waffo/test'&&method==='POST'){try{return await handleSandboxWebhook({db,env,request})}catch{return err('Webhook processing unavailable',503)}}
  try{
  let guest=await session(db,request),newCookie,recovery;
  let b={};
@@ -55,7 +57,22 @@ export async function onRequest({request,env,params}){
  }
  if(path==='my'&&method==='GET'){if(!guest)return ok({calendars:[]});const rows=await stmt(db,'SELECT id,name,theme,start_date,days,expires_at FROM calendars WHERE owner_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 100',guest,now()).all();return ok({calendars:rows.results})}
  if(path==='orders'&&method==='GET'){if(!guest)return ok({orders:[]});const rows=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE buyer_id=? ORDER BY created_at DESC LIMIT 100',guest).all();return ok({orders:rows.results})}
- if(path==='checkout'&&method==='POST')return err('Purchases are not enabled. You can still send a free gift.',503);
+ if(path==='checkout'&&method==='POST'){
+  if(!sandboxReady(env))return err('Purchases are not enabled. You can still send a free gift.',503);
+  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
+  const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);
+  if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
+  const r=await startSandboxCheckout({db,env,guest,calendar,body:b,origin:u.origin,token,hash});
+  return ok({...r,guestRecovery:recovery},201,newCookie);
+ }
+ if(path==='order-recover'&&method==='POST'){
+  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  if(!validId(b.code))return err('Invalid order recovery code');
+  const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'order-recover',12)))return err('Try again later',429);
+  const order=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE recovery_hash=?',await hash(b.code)).first();
+  return order?ok({order}):err('Order not found',404);
+ }
  if(path.startsWith('webhooks/'))return err('Payment integration not configured',503);
  if(path==='create'&&method==='POST'){
   if(!(await challenge(env,b,request)))return err('Complete the security check',403);
@@ -77,7 +94,8 @@ export async function onRequest({request,env,params}){
  const owner=guest===c.owner_id;
  if(method==='GET'&&!action){
   const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL AND hidden=0 GROUP BY door',id).all();
-  return ok({calendar:publicCalendar(c),owner,counts:count.results,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
+  const owned=owner?Array.from(await ownedSkus(db,id)):[];
+  return ok({calendar:publicCalendar(c),owner,owned,counts:count.results,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
  }
  if(method==='GET'&&action==='own-messages'){
   if(!guest)return ok({messages:[]});
@@ -129,7 +147,7 @@ export async function onRequest({request,env,params}){
  }
  if(!owner)return err('Not authorized',403);
  if(method==='POST'&&action==='settings'){
-  if(!freeThemes.includes(b.theme))return err('Choose a free theme');
+  if(!freeThemes.includes(b.theme)&&!permittedTheme(b.theme,await ownedSkus(db,id)))return err('Choose an owned theme');
   await stmt(db,'UPDATE calendars SET theme=?,multi=? WHERE id=? AND owner_id=?',b.theme,b.multi===true?1:0,id,guest).run();return ok({saved:true});
  }
  if(method==='POST'&&action==='hide'){

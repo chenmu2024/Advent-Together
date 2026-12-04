@@ -11,7 +11,11 @@ export function checkoutParams({order,productId,origin}){
 export async function createSandboxCheckout(env,order,productId,origin){
  if(env.APP_ENV!=='test'||env.WAFFO_SANDBOX_ENABLED!=='true'||!env.WAFFO_TEST_MERCHANT_ID||!env.WAFFO_TEST_PRIVATE_KEY)throw Error('Sandbox disabled');
  const client=new WaffoPancake({merchantId:env.WAFFO_TEST_MERCHANT_ID,privateKey:env.WAFFO_TEST_PRIVATE_KEY,environment:'test'});
- const result=await client.checkout.authenticated.create(checkoutParams({order,productId,origin}));
+ const product=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:env.WAFFO_TEST_STORE_ID}});
+ const store=product.data?.store;
+ const mapped=store?.onetimeProducts?.find(p=>p.id===productId);
+ if(product.errors?.length||store?.id!==env.WAFFO_TEST_STORE_ID||!mapped||mapped.status!=='active'||!mapped.prices?.some(p=>p.currency==='USD'&&cents(p.priceInfo?.amount)===order.amount_cents))throw Error('Product not verified in test store');
+ const result=await client.checkout.authenticated.create(checkoutParams({order,productId,origin}),{idempotencyKey:order.id});
  const u=new URL(result.checkoutUrl);if(u.protocol!=='https:'||u.hostname!=='pancake.waffo.ai')throw Error('Unexpected checkout host');
  return result;
 }
@@ -25,4 +29,11 @@ export function parseSandboxWebhook(raw,signature,env){
 export function matchesCompleted(event,order){
  const d=event.data||{},price=d.listPrice||{};
  return event.eventType==='order.completed'&&d.orderStatus==='completed'&&d.paymentStatus==='succeeded'&&typeof d.paymentId==='string'&&d.paymentId.length>0&&d.orderMerchantExternalId===order.id&&d.merchantProvidedBuyerIdentity===order.buyer_id&&d.orderMetadata?.sku===order.sku&&d.currency===order.currency&&cents(price.subtotal)===order.amount_cents&&cents(price.discountAmount||'0')===0&&cents(price.taxAmount)!==null&&cents(price.total)===order.amount_cents+cents(price.taxAmount)&&cents(d.chargedAmount)===cents(price.total);
+}
+
+export async function verifySandboxPayment(env,event){
+ const client=new WaffoPancake({merchantId:env.WAFFO_TEST_MERCHANT_ID,privateKey:env.WAFFO_TEST_PRIVATE_KEY,environment:'test'});
+ const result=await client.graphql.query({query:'query ($ref: String!) { payments(filter: { orderMerchantExternalId: { eq: $ref } }) { id orderId status orderMerchantExternalId } }',variables:{ref:event.data.orderMerchantExternalId}});
+ if(result.errors?.length)return false;
+ return Array.isArray(result.data?.payments)&&result.data.payments.some(p=>p.id===event.data.paymentId&&p.orderId===event.data.orderId&&p.status==='succeeded'&&p.orderMerchantExternalId===event.data.orderMerchantExternalId);
 }
