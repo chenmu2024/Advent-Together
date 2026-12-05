@@ -1,0 +1,20 @@
+# Production operations runbook — 2026-12-06
+Keep the existing single production D1, 18 approved products, and isolated payment-test branch. No paid services, real checkout tests or production traffic floods are required for these checks.
+
+## 1. DNS / www redirect (dashboard required)
+Cloudflare zone DNS: ensure no conflicting www record. Add A www 192.0.2.1, Proxied. Rules > Single Redirects or Bulk Redirects: exact www.adventcalendarforfriends.online to https://adventcalendarforfriends.online, preserve path and query string, permanent 301 after verifying. Test root and /pricing/?source=qa. Do not change the apex Pages binding or email DNS. Do not apply a wildcard redirect to the payment-test host or origin-bound private sessions. See https://developers.cloudflare.com/pages/how-to/www-redirect/ and https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/.
+
+## 2. External search verification
+Use the actual verified Search Console domain property and Bing Webmaster Tools property. Submit https://adventcalendarforfriends.online/sitemap.xml; inspect the home, maker, group and last-minute public pages. Check verified crawler requests and AI Crawl Control in Cloudflare, not just simulated User-Agent requests. Private invitation, order and recovery URLs remain noindex and no-store. IndexNow acceptance is not proof of indexing. No automatic mass submissions.
+
+## 3. Account-wide resource usage
+Inspect Cloudflare account-level Workers/Pages requests, D1 rows read/written and storage. Other sites share quota. Review seven-day aggregate records through the existing authorized ops/funnel endpoint and service checks. Local 60-read and 12-writer contention tests are not a production capacity guarantee. If quota is approaching exhaustion, prioritize completed payment callbacks: pause new orders using PAUSE_NEW_ORDERS=true; pause new calendars using PAUSE_NEW_CALENDARS=true if needed; retain signed settlement, existing reads and free-wish access as capacity permits. Do not change credentials, provider product mappings or database binding. Avoid load tests against live service.
+
+## 4. Rollback / incident
+Choose a previously successful production deployment with compatible D1 schema and working signed Waffo settlement; do not roll back to a sandbox or pre-payment version. Record current deployment and candidate SHA, confirm current database schema and take a supported backup/export before any schema-affecting action. First validate the candidate in an isolated local or test environment. For a genuine incident, Workers & Pages > advent-together > Deployments > candidate > Rollback to this deployment. See https://developers.cloudflare.com/pages/configuration/rollbacks/. Code rollback does not reverse D1 financial records or external payment transactions. Check production config, public catalog, authenticated merchant status and verified event handling after restoration. Never re-run a real payment merely to verify rollback. This runbook does not claim production rollback was performed.
+
+## 5. Payment disputes and unresolved orders
+A pending checkout, even older than an hour, is not a charge, completed sale or terminal decline. Verify Waffo records and reconcile failed signed events. Do not mark it paid/refunded or revoke access based on a screenshot alone. Independently confirm chargeback/dispute procedures with Waffo; the documented event enumeration has not established a dedicated dispute callback. Keep the merchant dashboard as the review source until provider-supported automation is confirmed. Do not initiate duplicate refunds.
+
+## 6. Real device acceptance
+Chromium and WebKit automated local flows cover creation, joining, gift selection, privacy, free delivery, and premium theme layouts. Separately use iPhone Safari, Android Chrome, and actual messaging-app embedded browser for share, clipboard, save recovery file, reopen and order history. No additional live charge is necessary. Record browser version, device and result.

@@ -58,6 +58,8 @@ export async function onRequest({request,env,params}){
   if(request.headers.get('Origin')!==u.origin)return err('Invalid origin',403);
   if(request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return err('JSON required',415);
   const parsed=await readJsonBody(request);if(parsed.error)return err(parsed.error,parsed.status);b=parsed.body;
+  // Disabled optional analytics must not consume D1 write quota.
+  if(path==='metric'&&env.METRICS_ENABLED!=='true')return ok({recorded:false});
   // All browser writes: IP cap before per-action caps. Signed webhooks and authenticated ops use separate paths.
   const ip=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
   if(!(await rate(db,ip,'write-ip',120)))return err('Too many requests. Please try again later.',429);

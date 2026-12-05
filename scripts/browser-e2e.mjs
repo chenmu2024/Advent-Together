@@ -3,6 +3,7 @@ const engine=process.env.E2E_ENGINE==='webkit'?'webkit':'chromium';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
+import {compactInvitationCode} from '../shared/calendar-links.mjs';
 const origin='http://127.0.0.1:8788';
 const persist='.wrangler/e2e-only-'+engine;
 const wrangler='./node_modules/.bin/wrangler';
@@ -37,7 +38,7 @@ try{
  await p.getByRole('button',{name:/Door 1, empty/}).click();
  await p.getByLabel('Your secret message').waitFor();
  assert.equal(await p.getByRole('button',{name:'Send free surprise'}).count(),0);
- await g.goto(origin+path);
+ await g.goto(origin+'/join/');await g.getByLabel('Invitation code or link').fill(compactInvitationCode(path.split('/').at(-1)));await g.getByRole('button',{name:'Open calendar'}).click();await g.waitForURL(origin+path);
  await g.getByRole('button',{name:'Save friend’s calendar'}).click();await g.getByText('Saved on this browser only.').waitFor();await g.getByRole('button',{name:'Leave a wish',exact:false}).first().click();
  await g.getByLabel('Your name',{exact:true}).fill('E2E Friend');
  await g.getByLabel('Your secret message').fill('A private test wish.');
