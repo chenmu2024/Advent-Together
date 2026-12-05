@@ -79,3 +79,6 @@ Disabled optional metrics return without a D1 rate-limit write, while origin and
 
 ### Gift experience V2 — core
 Twelve paid gifts retain the same SKU, price and provider mapping; four descriptive tiers, original vector framing, distinct wrapping palette/symbol, synthesized note sequence, replayable touch/keyboard interactions, signature two-act presentation, and an explicit selected-product total are implemented. No new API, uploaded media or payment event is required. Fixed the compact join browser test to await hydration before submitting. No real checkout created by tests.
+
+### Gift V2 — private gift collection
+Owner-only collection uses current paid/refund-review fulfilled orders, unrevoked matching entitlements, visible messages and date unlocks. Owner-only door colors never reveal locked SKU information. Guest responses contain no collection data. Gift cards exclude private notes, names and invitation codes; Signature exports use HD. No schema change required for collection.

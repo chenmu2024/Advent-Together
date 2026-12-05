@@ -3,6 +3,7 @@ import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calenda
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {RESERVATION_MS,datedQuotaSQL,datedQuotaArgs} from '../../shared/gift-quota.mjs';
+import {readCollection,giftDoorStyles} from '../../shared/gift-collection.mjs';
 import {operations,recordMetric} from '../../shared/operations.mjs';
 const MAX_JSON_BYTES=12000;
 async function readJsonBody(request){
@@ -127,7 +128,12 @@ export async function onRequest({request,env,params}){
   const owned=Array.from(await ownedSkus(db,id)).filter(s=>!s.startsWith('GIFT'));
   const visibleOwned=owner?owned:owned.filter(s=>s.startsWith('CAL')||s==='PASS01');
   let welcome='';if(owned.includes('PASS01')&&env.CALENDAR_EXTRAS_ENABLED==='true'){welcome=(await stmt(db,'SELECT welcome FROM calendar_extras WHERE calendar_id=?',id).first())?.welcome||'';}
-  return ok({calendar:{...publicCalendar(c),welcome},owner,owned:visibleOwned,extrasEnabled:env.CALENDAR_EXTRAS_ENABLED==='true',counts:count.results.filter(x=>x.door>=0),bonusCount:count.results.find(x=>x.door===-1)?.count||0,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
+  const giftDoors=owner?giftDoorStyles(await readCollection(db,c)):{};
+  return ok({giftDoors,calendar:{...publicCalendar(c),welcome},owner,owned:visibleOwned,extrasEnabled:env.CALENDAR_EXTRAS_ENABLED==='true',counts:count.results.filter(x=>x.door>=0),bonusCount:count.results.find(x=>x.door===-1)?.count||0,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
+ }
+ if(method==='GET'&&action==='collection'){
+  if(!owner)return err('Only the calendar owner can view collected gifts',403);
+  return ok({gifts:await readCollection(db,c)});
  }
  if(method==='GET'&&action==='own-messages'){
   if(!guest)return ok({messages:[]});
