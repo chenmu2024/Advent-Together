@@ -18,3 +18,20 @@ if(result.readiness){for(const [key,value] of Object.entries(result.readiness))c
 
 assert.equal(c.humanVerificationRequired,false,'Production CAPTCHA-free release not deployed');assert.equal(c.abuseProtection,'rate-limits');
 const probe=await fetch(base+'/api/create',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});const validation=await probe.json();assert.equal(probe.status,400);assert.equal(validation.error,'Enter a name and choose a free theme');console.log('Production no-CAPTCHA validation: HTTP 400, no calendar created');
+
+assert.equal(c.sandboxEnabled,false,'Production must not accept sandbox checkout');
+assert.equal(result.readiness.calendarExtrasSchema,true,'Production D1 schema incomplete');
+assert.equal(result.readiness.calendarExtrasEnabled,true,'Production extras disabled');
+// Verify the deployed version, not the previous Pages build, before making readiness claims.
+let live;
+for(let i=0;i<18;i++){
+ const response=await get('/api/ops/live-readiness');
+ if(response.status===200){live=await response.json();break}
+ if(response.status!==404)throw Error('Live readiness HTTP '+response.status);
+ await new Promise(r=>setTimeout(r,5000));
+}
+assert.ok(live,'Live readiness endpoint not deployed');
+console.log('Production merchant readiness: '+JSON.stringify(live));
+const invalid=await fetch(base+'/api/webhooks/waffo/prod',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',redirect:'manual',signal:AbortSignal.timeout(15000)});
+console.log('Unsigned production webhook HTTP '+invalid.status);assert.equal(invalid.status,400,'Unsigned live webhook must be rejected');
+assert.equal(live.ok,true,'Production merchant or webhook readiness gate incomplete');

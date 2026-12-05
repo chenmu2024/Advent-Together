@@ -1,4 +1,5 @@
 import {auditMerchantCatalog} from './waffo.mjs';
+import {auditLiveReadiness} from './live-readiness.mjs';
 import {reconcileFailedDeliveries} from './commerce.mjs';
 const st=(db,s,...a)=>db.prepare(s).bind(...a);
 async function authorized(request,env){
@@ -10,6 +11,7 @@ async function authorized(request,env){
 const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex'}});
 export async function operations({db,env,request,path}){
  if(!await authorized(request,env))return response({error:'Not found'},404);
+ if(path==='ops/live-readiness'&&request.method==='GET')return response(await auditLiveReadiness(env));
  if(path==='ops/merchant-catalog'&&request.method==='GET'){try{
  const result=await auditMerchantCatalog(env);
  let configured={};try{configured=JSON.parse(env.WAFFO_PRODUCTS||'{}')||{}}catch{}
