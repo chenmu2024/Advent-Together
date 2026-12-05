@@ -8,3 +8,5 @@ dist/
 !.env.example
 
 public/social.png
+
+public/favicon-48.png
