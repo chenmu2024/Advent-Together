@@ -6,13 +6,14 @@ export function cents(value){if(typeof value!=='string'||!/^\d{1,9}(\.\d{1,2})?$
 export function checkoutParams({order,productId,origin}){
  const p=products.find(x=>x.sku===order.sku&&!x.disabled);
  if(!p||p.cents!==order.amount_cents||order.currency!=='USD'||!/^PROD_[A-Za-z0-9]+$/.test(productId))throw Error('Invalid approved product mapping');
- return {productId,currency:'USD',buyerIdentity:order.buyer_id,priceSnapshot:{amount:(p.cents/100).toFixed(2),taxCategory:'digital_goods'},orderMerchantExternalId:order.id,metadata:{sku:p.sku,merchant_order_id:order.id},successUrl:new URL('/checkout/result',origin).href,allowPromotionCodes:false,expiresInSeconds:900};
+ return {productId,currency:'USD',buyerIdentity:order.buyer_id,priceSnapshot:{amount:(p.cents/100).toFixed(2),taxCategory:'digital_goods'},orderMerchantExternalId:order.id,metadata:{sku:p.sku,merchant_order_id:order.id},successUrl:new URL('/checkout/result/?order='+encodeURIComponent(order.id),origin).href,allowPromotionCodes:false,expiresInSeconds:900};
 }
-export function paymentConfig(env,mode='test'){
+export function paymentConfig(env,mode='test',{settlement=false}={}){
  const test=mode==='test';if(!test&&mode!=='prod')return null;
- if(test?(env.APP_ENV!=='test'||env.WAFFO_SANDBOX_ENABLED!=='true'):(env.APP_ENV!=='prod'||env.PAYMENTS_ENABLED!=='true'||env.WAFFO_LIVE_ACCEPTED!=='true'||!env.OPS_SECRET||!env.SUPPORT_EMAIL))return null;
+ if(test?env.APP_ENV!=='test':env.APP_ENV!=='prod')return null;
+ if(!settlement&&(test?env.WAFFO_SANDBOX_ENABLED!=='true':env.PAYMENTS_ENABLED!=='true'||env.WAFFO_LIVE_ACCEPTED!=='true'||typeof env.OPS_SECRET!=='string'||env.OPS_SECRET.length<32||!env.SUPPORT_EMAIL))return null;
  const prefix=test?'WAFFO_TEST_':'WAFFO_';const merchantId=env[prefix+'MERCHANT_ID'],privateKey=env[prefix+'PRIVATE_KEY'],storeId=env[prefix+'STORE_ID'];let mapping;try{mapping=JSON.parse(env[prefix+'PRODUCTS']||'null')}catch{return null}if(!merchantId||!privateKey||!storeId||!mapping||typeof mapping!=='object'||Array.isArray(mapping))return null;
- if(!test&&products.filter(p=>!p.disabled).some(p=>typeof mapping[p.sku]!=='string'))return null;
+ if(!settlement&&!test&&products.filter(p=>!p.disabled).some(p=>!/^PROD_[A-Za-z0-9]+$/.test(mapping[p.sku]||'')))return null;
  return {merchantId,privateKey,storeId,mapping,mode};
 }
 export async function createProviderCheckout(env,order,productId,origin,mode='test'){
@@ -27,7 +28,7 @@ export async function createProviderCheckout(env,order,productId,origin,mode='te
  return result;
 }
 export function parseProviderWebhook(raw,signature,env,mode='test'){
- const cfg=paymentConfig(env,mode);if(!cfg||!signature)throw Error('Payments disabled');
+ const cfg=paymentConfig(env,mode,{settlement:true});if(!cfg||!signature)throw Error('Payments disabled');
  const e=verifyWebhook(raw,signature,{environment:mode});
  if(e.mode!==mode||e.storeId!==cfg.storeId)throw Error('Unexpected store or environment');
  return e;
@@ -38,10 +39,17 @@ export function matchesCompleted(event,order){
  return event.eventType==='order.completed'&&d.orderStatus==='completed'&&d.paymentStatus==='succeeded'&&typeof d.paymentId==='string'&&d.paymentId.length>0&&d.orderMerchantExternalId===order.id&&d.merchantProvidedBuyerIdentity===order.buyer_id&&d.orderMetadata?.sku===order.sku&&d.orderMetadata?.merchant_order_id===order.id&&typeof d.orderId==='string'&&d.orderId.length>0&&d.currency===order.currency&&cents(price.subtotal)===order.amount_cents&&cents(price.discountAmount||'0')===0&&cents(price.taxAmount)!==null&&cents(price.total)===order.amount_cents+cents(price.taxAmount)&&cents(d.chargedAmount)===cents(price.total);
 }
 
-export async function verifyProviderPayment(env,event,mode='test'){
- const cfg=paymentConfig(env,mode);if(!cfg)return false;
+export async function verifyProviderPayment(env,event,mode='test',order){
+ const cfg=paymentConfig(env,mode,{settlement:true});if(!cfg||!order)return false;
  const client=new WaffoPancake({merchantId:cfg.merchantId,privateKey:cfg.privateKey,environment:mode});
- const result=await client.graphql.query({query:'query ($ref: String!) { payments(filter: { orderMerchantExternalId: { eq: $ref } }) { id orderId status orderMerchantExternalId } }',variables:{ref:event.data.orderMerchantExternalId}});
- if(result.errors?.length)return false;
- return Array.isArray(result.data?.payments)&&result.data.payments.some(p=>p.id===event.data.paymentId&&p.orderId===event.data.orderId&&p.status==='succeeded'&&p.orderMerchantExternalId===event.data.orderMerchantExternalId);
+ const result=await client.graphql.query({query:'query ($id: String!) { onetimeOrder(id: $id) { id currency status testMode onetimeProduct { id } priceSnapshot { currency subtotal taxAmount total } payments { id status snapshotAmountDetails { currency subtotal taxAmount total } } } }',variables:{id:event.data.orderId}});
+ const o=result.data?.onetimeOrder,p=o?.payments?.find(p=>p.id===event.data.paymentId),price=p?.snapshotAmountDetails;
+ return !result.errors?.length&&o?.id===event.data.orderId&&o.currency===order.currency&&o.status==='completed'&&o.testMode===(mode==='test')&&o.onetimeProduct?.id===order.provider_product&&p?.status==='succeeded'&&price?.currency===order.currency&&cents(price.subtotal)===order.amount_cents&&cents(price.total)===cents(event.data.chargedAmount)&&cents(price.taxAmount)===cents(event.data.listPrice?.taxAmount);
+}
+export async function failedDeliveries(env,mode='test'){
+ const cfg=paymentConfig(env,mode,{settlement:true});if(!cfg)return [];
+ const client=new WaffoPancake({merchantId:cfg.merchantId,privateKey:cfg.privateKey,environment:mode});
+ const r=await client.graphql.query({query:'query ($storeId: String!) { webhookDeliveries(storeId: $storeId, limit: 20, filter: { status: { eq: "failed" } }) { id storeId eventType eventId payload status } }',variables:{storeId:cfg.storeId}});
+ if(r.errors?.length||!Array.isArray(r.data?.webhookDeliveries))throw Error('Delivery lookup failed');
+ return r.data.webhookDeliveries.filter(d=>d.storeId===cfg.storeId&&d.status==='failed').flatMap(d=>{try{const e=typeof d.payload==='string'?JSON.parse(d.payload):d.payload;return e?.mode===mode&&e.storeId===cfg.storeId&&e.eventType===d.eventType&&e.eventId===d.eventId?[e]:[]}catch{return []}});
 }

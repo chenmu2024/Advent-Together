@@ -1,3 +1,4 @@
+import {reconcileFailedDeliveries} from './commerce.mjs';
 const st=(db,s,...a)=>db.prepare(s).bind(...a);
 async function authorized(request,env){
  if(typeof env.OPS_SECRET!=='string'||env.OPS_SECRET.length<32)return false;
@@ -15,6 +16,9 @@ export async function operations({db,env,request,path}){
   const stats=await st(db,"SELECT (SELECT COUNT(*) FROM calendars WHERE created_at>=?) AS calendars_24h,(SELECT COUNT(*) FROM messages WHERE created_at>=?) AS messages_24h,(SELECT COUNT(*) FROM reports WHERE state='open') AS open_reports",at-day,at-day).first();
   const blocked=Number(totals.unfulfilled||0)+Number(totals.refunds_review||0);
   return response({ok:true,needsReview:blocked>0||Number(totals.stale_checkouts||0)>0||Number(stats.open_reports||0)>0,orders:totals,activity:stats});
+ }
+ if(path==='ops/reconcile'&&request.method==='POST'){
+  try{const result=await reconcileFailedDeliveries({db,env});return response({ok:true,...result})}catch{return response({ok:false,error:'Provider reconciliation unavailable'},503)}
  }
  if(path==='ops/cleanup'&&request.method==='POST'){
   // Bounded batches; never delete accounting records, paid balances, or unresolved order targets.

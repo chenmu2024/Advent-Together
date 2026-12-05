@@ -1,15 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import fs from 'node:fs';
+import {makeDb} from './db-fixture.mjs';
 import {onRequest} from '../functions/api/[[path]].js';
 import {dayAt} from '../shared/calendar.mjs';
-function makeDb(){
- const sql=new DatabaseSync(':memory:');
- for(const file of fs.readdirSync('migrations').filter(p=>p.endsWith('.sql')).sort())sql.exec(fs.readFileSync('migrations/'+file,'utf8'));
- const db={prepare(query){return {bind(...args){const s=sql.prepare(query);return {first:async()=>s.get(...args)??null,all:async()=>({results:s.all(...args)}),run:async()=>({meta:{changes:Number(s.run(...args).changes)}}),rawRun:()=>s.run(...args)}}}},async batch(stmts){sql.exec('BEGIN');try{const result=stmts.map(s=>s.rawRun());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}};
- return {db,sql};
-}
+
 test('calendar creation, private notes, date locks, session recovery and deletion',async()=>{
  const {db,sql}=makeDb();const env={DB:db,ALLOW_UNPROTECTED_DEV:'true'};
  const origin='https://calendar.test';

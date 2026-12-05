@@ -1,4 +1,4 @@
-import {createProviderCheckout,parseProviderWebhook,matchesCompleted,verifyProviderPayment,cents,paymentConfig} from './waffo.mjs';
+import {createProviderCheckout,parseProviderWebhook,matchesCompleted,verifyProviderPayment,cents,paymentConfig,failedDeliveries} from './waffo.mjs';
 import {products,gifts,upgrades} from './catalog.mjs';
 const st=(db,s,...args)=>db.prepare(s).bind(...args);
 export function sandboxReady(env){return !!paymentConfig(env,'test')}
@@ -47,9 +47,14 @@ export async function startCheckout({db,env,guest,calendar,body,origin,token,has
  return {id:order.id,checkoutUrl:checkout.checkoutUrl,recovery:order.id===orderId?recovery:undefined,sandbox:mode==='test'};
 }
 export async function handlePaymentWebhook({db,env,request,mode,parse=parseProviderWebhook,verify=verifyProviderPayment}){
- if(!paymentConfig(env,mode))return new Response('Disabled',{status:503});
+ if(!paymentConfig(env,mode,{settlement:true}))return new Response('Disabled',{status:503});
  const raw=await request.text();if(raw.length>100000)return new Response('Too large',{status:413});
  let event;try{event=parse(raw,request.headers.get('x-waffo-signature'),env,mode)}catch{return new Response('Invalid signature or environment',{status:400})}
+ return applyVerifiedEvent({db,env,event,mode,verify});
+}
+// Called only after signature verification or an authenticated merchant delivery query.
+export async function applyVerifiedEvent({db,env,event,mode,verify=verifyProviderPayment}){
+ const cfg=paymentConfig(env,mode,{settlement:true});if(!cfg||event.mode!==mode||event.storeId!==cfg.storeId)return new Response('Invalid store or environment',{status:400});
  if(!['order.completed','refund.succeeded'].includes(event.eventType))return new Response('Ignored',{status:200});
  const data=event.data||{},id=data.orderMerchantExternalId;
  if(typeof id!=='string'||!/^[a-f0-9]{48}$/.test(id))return new Response('Unknown order',{status:400});
@@ -61,13 +66,21 @@ export async function handlePaymentWebhook({db,env,request,mode,parse=parseProvi
  if(event.eventType==='refund.succeeded'){
   if(data.orderId!==order.provider_order||data.refundStatus!=='succeeded'||data.currency!=='USD'||cents(data.refundedAmount)===null)return new Response('Refund requires review',{status:409});
   const refunded=cents(data.refundedAmount),at=Date.now();if(!order.charged_cents||refunded<=0||refunded>order.charged_cents)return new Response('Refund requires review',{status:409});
-  const full=refunded===order.charged_cents;
-  const steps=[st(db,'INSERT OR IGNORE INTO refunds(id,order_id,amount_cents,state) VALUES(?,?,?,?)',eventKey,id,refunded,full?'succeeded':'review'),st(db,'UPDATE orders SET payment_state=? WHERE id=?',full?'refunded':'refund_review',id)];
-  if(full){steps.push(st(db,'UPDATE entitlements SET revoked_at=? WHERE order_id=? AND revoked_at IS NULL',at,id));steps.push(st(db,"UPDATE messages SET wrapping='classic' WHERE id=? AND calendar_id=?",id,order.calendar_id));steps.push(st(db,"UPDATE calendars SET theme='classic' WHERE id=? AND theme=? AND NOT EXISTS (SELECT 1 FROM entitlements WHERE calendar_id=? AND sku=? AND revoked_at IS NULL)",order.calendar_id,themeMap[order.sku]||'__none__',order.calendar_id,order.sku))}
-  steps.push(st(db,'INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?)',eventKey,mode,at,'handled'));
-  await db.batch(steps);return new Response('OK');
+  if(data.paymentId!==order.provider_payment)return new Response('Refund payment mismatch',{status:409});
+  const sum="(SELECT COALESCE(SUM(amount_cents),0) FROM refunds WHERE order_id=? AND state='succeeded')";
+  const steps=[
+   st(db,"INSERT OR IGNORE INTO refunds(id,order_id,amount_cents,state) SELECT ?,?,?, 'succeeded' WHERE "+sum+"+?<=?",eventKey,id,refunded,id,refunded,order.charged_cents),
+   st(db,"UPDATE orders SET payment_state=CASE WHEN "+sum+"=charged_cents THEN 'refunded' ELSE 'refund_review' END WHERE id=? AND payment_state IN ('paid','refund_review','refunded') AND EXISTS(SELECT 1 FROM refunds WHERE id=?)",id,id,eventKey),
+   st(db,"UPDATE entitlements SET revoked_at=? WHERE order_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM orders WHERE id=? AND payment_state='refunded')",at,id,id),
+   st(db,"UPDATE messages SET wrapping='classic' WHERE id=? AND calendar_id=? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND payment_state='refunded')",id,order.calendar_id,id),
+   st(db,"UPDATE calendars SET theme='classic' WHERE id=? AND theme IN ('gold','crystal','village','royal') AND EXISTS(SELECT 1 FROM orders WHERE id=? AND payment_state='refunded') AND NOT EXISTS(SELECT 1 FROM entitlements e WHERE e.calendar_id=calendars.id AND e.revoked_at IS NULL AND (e.sku=CASE calendars.theme WHEN 'gold' THEN 'CAL01' WHEN 'crystal' THEN 'CAL02' WHEN 'village' THEN 'CAL03' WHEN 'royal' THEN 'CAL04' END OR (e.sku='PASS01' AND calendars.theme!='royal')))",order.calendar_id,id),
+   st(db,"UPDATE fulfillment_jobs SET state='refunded' WHERE order_id=? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND payment_state='refunded')",id,id)
+  ];
+  steps.push(st(db,"INSERT OR IGNORE INTO webhook_events(id,environment,received_at,state) SELECT ?,?,?, 'handled' WHERE EXISTS(SELECT 1 FROM refunds WHERE id=?)",eventKey,mode,at,eventKey));
+  await db.batch(steps);return await st(db,'SELECT id FROM refunds WHERE id=?',eventKey).first()?new Response('OK'):new Response('Refund total exceeds charge; review required',{status:409});
  }
- if(!matchesCompleted(event,order)||!(await verify(env,event,mode)))return new Response('Payment not verified',{status:409});
+ if(!matchesCompleted(event,order)||!(await verify(env,event,mode,order)))return new Response('Payment not verified',{status:409});
+ if(order.payment_state==='refunded'||order.payment_state==='refund_review')return new Response('Already settled',{status:200});
  const at=Date.now(),target=JSON.parse(order.target_json),isGift=giftSkus.has(order.sku);
  if(order.provider_payment&&order.provider_payment!==data.paymentId)return new Response('Unexpected second payment',{status:409});
  const steps=[st(db,"UPDATE orders SET payment_state='paid',provider_payment=?,provider_order=?,charged_cents=? WHERE id=? AND payment_state='pending'",data.paymentId,data.orderId,cents(data.chargedAmount),id)];
@@ -86,4 +99,14 @@ export async function handlePaymentWebhook({db,env,request,mode,parse=parseProvi
  steps.push(st(db,"INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?)",eventKey,mode,at,'handled'));
  await db.batch(steps);
  return new Response('OK',{status:200});
+}
+
+export async function reconcileFailedDeliveries({db,env,lookup=failedDeliveries,verify=verifyProviderPayment}){
+ const mode=env.APP_ENV==='prod'?'prod':'test';if(!paymentConfig(env,mode,{settlement:true}))return {configured:false,checked:0,replayed:0,needsReview:0};
+ const events=await lookup(env,mode);const result={configured:true,checked:0,replayed:0,needsReview:0};
+ // Process completed orders before refunds, including out-of-order provider delivery.
+ for(const e of events.slice(0,20).sort((a,b)=>Number(b.eventType==='order.completed')-Number(a.eventType==='order.completed'))){
+  if(!['order.completed','refund.succeeded'].includes(e.eventType))continue;
+  result.checked++;try{const r=await applyVerifiedEvent({db,env,event:e,mode,verify});if(r.ok)result.replayed++;else result.needsReview++}catch{result.needsReview++}
+ }return result;
 }

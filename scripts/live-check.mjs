@@ -7,6 +7,7 @@ const r=await get('/c/'+'a'.repeat(48));assert.equal(r.status,200);assert.match(
 const missing=await get('/api/calendar/'+'a'.repeat(48));assert.equal(missing.status,404);
 if(!process.env.OPS_SECRET){console.log('Public smoke checks passed; authenticated ops checks not configured.');process.exit(0)}
 const headers={Authorization:'Bearer '+process.env.OPS_SECRET};
+const reconciliation=await get('/api/ops/reconcile',{headers,method:'POST'});assert.equal(reconciliation.status,200);const rec=await reconciliation.json();assert.equal(rec.ok,true);console.log(JSON.stringify(rec));
 const status=await get('/api/ops/status',{headers});assert.equal(status.status,200);const data=await status.json();assert.equal(data.ok,true);console.log(JSON.stringify(data));
 const cleanup=await get('/api/ops/cleanup',{headers,method:'POST'});assert.equal(cleanup.status,200);assert.equal((await cleanup.json()).ok,true);
-if(data.needsReview)throw Error('Order, refund, stale checkout or report review required');
+if(data.needsReview||rec.needsReview)throw Error('Order, refund, stale checkout or report review required');
