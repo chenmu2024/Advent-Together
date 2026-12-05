@@ -34,8 +34,8 @@ export async function operations({db,env,request,path}){
  if(path==='ops/status'&&request.method==='GET'){
   const totals=await st(db,"SELECT COUNT(*) AS orders,COALESCE(SUM(CASE WHEN payment_state='paid' AND fulfillment_state='fulfilled' THEN amount_cents ELSE 0 END),0) AS fulfilled_subtotal_cents,SUM(CASE WHEN payment_state='paid' AND fulfillment_state!='fulfilled' THEN 1 ELSE 0 END) AS unfulfilled,SUM(CASE WHEN payment_state='refund_review' OR fulfillment_state='refund_required' THEN 1 ELSE 0 END) AS refunds_review,SUM(CASE WHEN payment_state='pending' AND created_at<? AND provider_session IS NOT NULL THEN 1 ELSE 0 END) AS stale_checkouts FROM orders",at-3600000).first();
   const stats=await st(db,"SELECT (SELECT COUNT(*) FROM calendars WHERE created_at>=?) AS calendars_24h,(SELECT COUNT(*) FROM messages WHERE created_at>=?) AS messages_24h,(SELECT COUNT(*) FROM reports WHERE state='open') AS open_reports",at-day,at-day).first();
-  const blocked=Number(totals.unfulfilled||0)+Number(totals.refunds_review||0);
-  return response({ok:true,needsReview:blocked>0||Number(totals.stale_checkouts||0)>0||Number(stats.open_reports||0)>0,orders:totals,activity:stats});
+  const blocked=Number(totals.unfulfilled||0)+Number(totals.refunds_review||0),unresolved=Number(totals.stale_checkouts||0);
+  return response({ok:true,needsReview:blocked>0||unresolved>0||Number(stats.open_reports||0)>0,review:{confirmedPaymentOrRefundIssue:blocked>0,unverifiedAgedCheckout:unresolved>0,openReport:Number(stats.open_reports||0)>0,agedCheckoutMeaning:'Pending checkout older than one hour is not proof of charge or decline. Verify merchant records.'},orders:totals,activity:stats});
  }
  if(path==='ops/reconcile'&&request.method==='POST'){
   try{const result=await reconcileFailedDeliveries({db,env});return response({ok:true,...result})}catch{return response({ok:false,error:'Provider reconciliation unavailable'},503)}

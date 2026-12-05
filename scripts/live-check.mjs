@@ -11,4 +11,4 @@ const headers={Authorization:'Bearer '+process.env.OPS_SECRET};
 const reconciliation=await get('/api/ops/reconcile',{headers,method:'POST'});assert.equal(reconciliation.status,200);const rec=await reconciliation.json();assert.equal(rec.ok,true);console.log(JSON.stringify(rec));
 const status=await get('/api/ops/status',{headers});assert.equal(status.status,200);const data=await status.json();assert.equal(data.ok,true);console.log(JSON.stringify(data));
 const cleanup=await get('/api/ops/cleanup',{headers,method:'POST'});assert.equal(cleanup.status,200);assert.equal((await cleanup.json()).ok,true);
-if(data.needsReview||rec.needsReview)throw Error('Order, refund, stale checkout or report review required');
+if(data.needsReview||rec.needsReview){const review=data.review||{};throw Error('Review required: verified payment/refund issue='+!!review.confirmedPaymentOrRefundIssue+'; unresolved aged checkout='+!!review.unverifiedAgedCheckout+'; open report='+!!review.openReport+'; failed webhook replay='+Number(rec.needsReview||0))}

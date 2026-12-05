@@ -68,3 +68,6 @@ Retired the pilot code path entirely; the production and sandbox gates remain in
 
 ### Local engagement and aggregate reporting
 Friend invitation bookmarks are explicit opt-in, up to eight public invitations on the current browser, removable individually or all at once. Empty unlocked doors can show a clearly attributed optional local site wish (never counted as a friend's wish). Copy a thank-you message or download the existing card. Authenticated GET /api/ops/funnel reports a seven-day creation cohort of calendar, message and order records, not unique users or causal conversion rates. Optional client counters remain disabled unless their schema and consent/privacy configuration are verified. No extra runtime dependency or new data table.
+
+### Premium scenes and browser coverage
+Four premium themes use original distinct vector scenes (gold illuminated tree, crystal palace, progressive Christmas village, royal winter palace), also in the catalog preview. Chromium and WebKit run isolated local D1 tests at desktop and mobile widths. WebKit is an engine proxy, not real iPhone or social in-app browser evidence. Aged pending checkout alerts are categorized separately from verified payment/refund issues; the conservative review flag remains. No new runtime dependency or payment mutation introduced. Public prices and catalog unchanged.

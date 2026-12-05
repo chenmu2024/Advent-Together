@@ -1,9 +1,10 @@
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
+const engine=process.env.E2E_ENGINE==='webkit'?'webkit':'chromium';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 const origin='http://127.0.0.1:8788';
-const persist='.wrangler/e2e-only';
+const persist='.wrangler/e2e-only-'+engine;
 const wrangler='./node_modules/.bin/wrangler';
 const migration=spawnSync(wrangler,['d1','migrations','apply','advent-together','--local','--persist-to',persist],{stdio:'inherit',env:{...process.env,CI:'true'}});
 assert.equal(migration.status,0,'Local D1 migrations failed');
@@ -11,9 +12,9 @@ const server=spawn(wrangler,['pages','dev','dist','--ip','127.0.0.1','--port','8
 let browser,p,g;
 try{
  for(let i=0;i<60;i++){try{const r=await fetch(origin+'/api/config');if(r.ok&&(await r.json()).humanVerificationRequired===false)break}catch{}if(i===59)throw Error('Local server did not start with rate-limited configuration');await new Promise(r=>setTimeout(r,1000))}
- browser=await chromium.launch({headless:true});
+ browser=await (engine==='webkit'?webkit:chromium).launch({headless:true});
  const owner=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'UTC'});
- const guest=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',isMobile:true,hasTouch:true});
+ const guest=await browser.newContext({viewport:{width:engine==='webkit'?375:390,height:844},timezoneId:'UTC',isMobile:true,hasTouch:true});
  p=await owner.newPage();g=await guest.newPage();
  const errors=[];for(const page of [p,g])page.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+'/');
@@ -41,7 +42,7 @@ try{
  await g.getByLabel('Your name',{exact:true}).fill('E2E Friend');
  await g.getByLabel('Your secret message').fill('A private test wish.');
  await g.getByRole('button',{name:'Preview a magical gift'}).click();
- assert.equal(await g.locator('.gift-mini-grid button').count(),12);await g.getByRole('button',{name:/Magic Snow Globe/}).click();assert.equal(await g.getByRole('button',{name:/Magic Snow Globe/}).getAttribute('aria-pressed'),'true');assert.equal(await g.getByRole('button',{name:'Send free surprise'}).count(),0);
+ assert.equal(await g.locator('.gift-mini-grid button').count(),12);assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile gift selector overflow');await g.getByRole('button',{name:/Magic Snow Globe/}).click();assert.equal(await g.getByRole('button',{name:/Magic Snow Globe/}).getAttribute('aria-pressed'),'true');assert.equal(await g.getByRole('button',{name:'Send free surprise'}).count(),0);
  await g.getByRole('button',{name:'Classic surprise · Free'}).click();await g.getByRole('button',{name:'Send free surprise'}).click();
  await g.getByText('Your surprise is safely tucked away!',{exact:false}).waitFor();
  await g.getByText('1 of 2 doors filled',{exact:false}).waitFor();await g.goto(origin+'/my-calendars/');await g.getByRole('heading',{name:'Saved friends’ calendars'}).waitFor();await g.getByRole('link',{name:'E2E Jamie →'}).waitFor();await g.getByRole('button',{name:'Clear saved invitations'}).click();await g.getByText('No saved invitations yet.').waitFor();
@@ -58,12 +59,12 @@ try{
  const started=Date.now(),reads=await Promise.all(Array.from({length:60},()=>fetch(origin+'/api/calendar/'+testId)));assert.ok(reads.every(x=>x.status===200));console.log('60 concurrent local calendar reads completed in '+(Date.now()-started)+' ms');
  const writes=await Promise.all(Array.from({length:12},(_,i)=>call('calendar/'+testId+'/message',{door:0,body:'Local test '+i})));assert.equal(writes.filter(x=>x.status===201).length,1);assert.equal(writes.filter(x=>x.status===409).length,11);console.log('12 concurrent local writes: exactly one delivery, 11 conflicts');
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();
- await g.locator('.calendar-board.village').waitFor();assert.equal(await g.locator('.calendar-board.village').count(),1);
+ await g.locator('.calendar-board.village').waitFor();assert.equal(await g.locator('.calendar-board.village').count(),1);for(const [label,theme] of [['Golden Calendar','gold'],['Crystal Palace','crystal'],['Christmas Village','village'],['Royal Edition','royal']]){await g.getByRole('button',{name:label,exact:true}).click();await g.locator('.calendar-board [data-premium-scene="'+theme+'"]').waitFor();assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Theme overflow '+theme)}
  await g.goto(origin+'/christmas-messages-for-friends/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Tone').selectOption('funny');await g.getByLabel('Recipient (optional)').fill('Casey');await g.getByRole('button',{name:'Generate a wish'}).click();assert.match(await g.getByLabel('Editable wish').inputValue(),/^Casey,/);
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();
  fs.mkdirSync('test-artifacts',{recursive:true});
- await p.screenshot({path:'test-artifacts/owner-desktop.png',fullPage:true});
- await g.screenshot({path:'test-artifacts/demo-mobile.png',fullPage:true});
+ await p.screenshot({path:'test-artifacts/'+engine+'-owner-desktop.png',fullPage:true});
+ await g.screenshot({path:'test-artifacts/'+engine+'-demo-mobile.png',fullPage:true});
  assert.deepEqual(errors,[]);
- console.log('Local browser + D1 invitation, owner preview, guest note, unwrap and date-privacy regression passed');
+ console.log(engine+' local browser + D1 invitation, owner preview, guest note, unwrap and date-privacy regression passed');
 }catch(e){fs.mkdirSync('test-artifacts',{recursive:true});for(const [name,page] of [['owner',p],['guest',g]]){if(page)try{await page.screenshot({path:'test-artifacts/failure-'+name+'.png',fullPage:true});console.log(name+' form diagnostics: '+JSON.stringify(await page.locator('form').evaluateAll(forms=>forms.map(f=>({valid:f.checkValidity(),invalid:Array.from(f.querySelectorAll(':invalid')).map(x=>({type:x.type,validation:x.validationMessage})),submitDisabled:f.querySelector('button.primary')?.disabled})))))}catch{}}throw e}finally{await browser?.close();server.kill('SIGTERM')}
