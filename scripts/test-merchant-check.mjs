@@ -17,3 +17,14 @@ if(process.env.GITHUB_EVENT_PATH){
   await import('./sandbox-checkout-smoke.mjs');
  }
 }
+
+if(process.env.GITHUB_EVENT_PATH){
+ const {readFileSync,mkdtempSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+ if(event.head_commit?.message?.includes('[hosted-sandbox-e2e]')){
+  const {spawnSync}=await import('node:child_process');const prefix=mkdtempSync(join(tmpdir(),'advent-qa-'));
+  const install=spawnSync('npm',['install','--prefix',prefix,'--no-audit','--no-fund','playwright@1.56.1'],{stdio:'inherit'});assert.equal(install.status,0,'QA browser dependency install failed');
+  process.env.QA_PLAYWRIGHT=prefix;await import('./hosted-sandbox-e2e.mjs');
+ }
+}
