@@ -29,7 +29,7 @@ try{
  const path=await p.getByRole('link',{name:'Preview as a friend'}).getAttribute('href');
  assert.match(path,/^\/c\/[a-f0-9]{48}$/);
  await p.getByRole('link',{name:'Open my calendar'}).click();
- await p.getByText('YOUR PRIVATE CALENDAR').waitFor();
+ await p.getByText('YOUR PRIVATE CALENDAR').waitFor();await p.getByLabel('Maximum dates per friend').fill('4');await p.getByRole('button',{name:'Save settings'}).click();await p.getByText('Settings saved.').waitFor();
  const management=p.url();
  await p.getByRole('link',{name:'Preview as a friend'}).click();
  await p.getByText('Friend preview · Your own calendar').waitFor();

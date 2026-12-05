@@ -33,7 +33,7 @@ export async function startCheckout({db,env,guest,calendar,body,origin,token,has
   if(!Number.isInteger(door)||door<-1||door>=calendar.days||!message||message.length>500)throw Error('Choose a door and a message');
   target={door,body:message,sender:body.anonymous===true?'Anonymous':String(body.sender||'A friend').trim().slice(0,60)||'A friend',paper:['ivory','rose','blue','green'].includes(body.paper)?body.paper:'ivory',sticker:['star','heart','snow','tree'].includes(body.sticker)?body.sticker:'star'};
  }
- const productId=cfg.mapping[product.sku];if(typeof productId!=='string')throw Error('Product is not configured in the test store');
+ const productId=cfg.mapping[product.sku];if(typeof productId!=='string')throw Error('Product is not configured in the selected store');
  const supplied=typeof body.orderRecoveryCode==='string'&&/^[a-f0-9]{48}$/.test(body.orderRecoveryCode)?body.orderRecoveryCode:null;
  const recovery=supplied||token(),orderId=token(),recoveryHash=await hash(recovery);
  const args=[orderId,guest,calendar.id,product.sku,product.cents,JSON.stringify(target),Date.now(),key,productId,recoveryHash,mode];
@@ -47,7 +47,7 @@ export async function startCheckout({db,env,guest,calendar,body,origin,token,has
   await st(db,insert+" WHERE EXISTS(SELECT 1 FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?) AND NOT EXISTS(SELECT 1 FROM orders WHERE calendar_id=? AND payment_state='pending' AND created_at>? AND sku IN ("+overlap.map(()=>'?').join(',')+"))",...args,calendar.id,Date.now(),calendar.id,Date.now()-RESERVATION_MS,...overlap).run();
  }
  const order=await st(db,'SELECT * FROM orders WHERE buyer_id=? AND request_key=?',guest,key).first();
- if(!order||order.calendar_id!==calendar.id||order.sku!==product.sku||order.target_json!==JSON.stringify(target)||order.payment_state!=='pending'||order.provider_product!==productId||order.environment!==mode||(supplied&&order.recovery_hash!==recoveryHash))throw Error('Existing checkout request has a different target or is not pending');
+ if(!order||order.created_at<=Date.now()-RESERVATION_MS||order.calendar_id!==calendar.id||order.sku!==product.sku||order.target_json!==JSON.stringify(target)||order.payment_state!=='pending'||order.provider_product!==productId||order.environment!==mode||(supplied&&order.recovery_hash!==recoveryHash))throw Error('Existing checkout request has a different target or is not pending');
  const checkout=await provider(env,order,productId,origin,mode);
  await st(db,'UPDATE orders SET provider_session=? WHERE id=? AND payment_state=\'pending\'',checkout.sessionId,order.id).run();
  return {id:order.id,checkoutUrl:checkout.checkoutUrl,recovery:order.id===orderId||supplied?recovery:undefined,sandbox:mode==='test'};

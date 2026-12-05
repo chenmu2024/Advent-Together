@@ -42,7 +42,7 @@ async function rate(db,subject,action,limit){
 }
 async function newGuest(db,secure){const id=token(),recover=token(),s=token();await db.batch([stmt(db,'INSERT INTO guests VALUES(?,?,?)',id,await hash(recover),now()),stmt(db,'INSERT INTO sessions VALUES(?,?,?)',await hash(s),id,now()+ttl)]);return {id,recover,cookie:cookie(s,secure)}}
 async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SELECT * FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?',id,now()).first()}
-function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
+function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,per_guest:c.per_guest,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
  if(env.APP_ENV==='test'&&(u.origin!==TEST_ORIGIN||!await testDbVerified(db)))return err('Isolated test database or hostname not verified',503);
@@ -79,7 +79,7 @@ export async function onRequest({request,env,params}){
  if(path==='orders'&&method==='GET'){if(!guest)return ok({orders:[]});const rows=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE buyer_id=? ORDER BY created_at DESC LIMIT 100',guest).all();return ok({orders:rows.results})}
  if(path==='order'&&method==='GET'){
   if(!guest||!validId(u.searchParams.get('id')))return err('Order not found',404);
-  const order=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE id=? AND buyer_id=?',u.searchParams.get('id'),guest).first();
+  const order=await stmt(db,'SELECT o.id,o.sku,o.amount_cents,o.currency,o.payment_state,o.fulfillment_state,o.created_at,c.id AS calendar_id,(c.owner_id=o.buyer_id) AS calendar_owner FROM orders o LEFT JOIN calendars c ON c.id=o.calendar_id AND c.deleted_at IS NULL AND c.expires_at>? WHERE o.id=? AND o.buyer_id=?',now(),u.searchParams.get('id'),guest).first();
   return order?ok({order}):err('Order not found',404);
  }
  if(path==='checkout'&&method==='POST'){
@@ -107,7 +107,8 @@ export async function onRequest({request,env,params}){
   if(!name||!freeThemes.includes(theme))return err('Enter a name and choose a free theme');
   let date;try{date=datesFor(mode,dayAt(timezone),b.start,b.days)}catch(e){return err(e.message)}
   const relationship=['friends','couple','family','group'].includes(b.relationship)?b.relationship:'friends';
-  const per=relationship==='couple'?31:relationship==='family'?12:3;
+  const per=b.perGuest===undefined?(relationship==='couple'?31:relationship==='family'?12:3):b.perGuest;
+  if(!Number.isInteger(per)||per<1||per>31)return err('Choose a per-friend limit from 1 to 31 dates');
   if(!(await rate(db,'global','create-hour',600)))return err('Calendar creation is temporarily busy. Please try again later.',429);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   if(!(await rate(db,guest,'create',10)))return err('Too many calendars',429);
@@ -191,7 +192,15 @@ export async function onRequest({request,env,params}){
  }
  if(method==='POST'&&action==='settings'){
   if(!freeThemes.includes(b.theme)&&!permittedTheme(b.theme,await ownedSkus(db,id)))return err('Choose an owned theme');
-  await stmt(db,'UPDATE calendars SET theme=?,multi=? WHERE id=? AND owner_id=?',b.theme,b.multi===true?1:0,id,guest).run();return ok({saved:true});
+  const per=b.perGuest===undefined?c.per_guest:b.perGuest;
+  if(!Number.isInteger(per)||per<1||per>31)return err('Choose a per-friend limit from 1 to 31 dates');
+  const nextMulti=b.multi===true?1:0,cutoff=now()-RESERVATION_MS;
+  // Do not reduce capacity below existing dated wishes or pending paid reservations.
+  const changed=await stmt(db,`UPDATE calendars SET theme=?,multi=?,per_guest=? WHERE id=? AND owner_id=? 
+  AND NOT EXISTS(SELECT 1 FROM (SELECT sender_id AS person,door FROM messages WHERE calendar_id=? AND deleted_at IS NULL AND door>=0 UNION SELECT buyer_id AS person,CAST(json_extract(target_json,'$.door') AS INTEGER) AS door FROM orders WHERE calendar_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')>=0) GROUP BY person HAVING COUNT(*)>?)
+  AND NOT (multi=1 AND ?=0 AND EXISTS(SELECT 1 FROM orders WHERE calendar_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')>=0))`,b.theme,nextMulti,per,id,guest,id,id,cutoff,per,nextMulti,id,cutoff).run();
+  if(!changed.meta.changes)return err('Existing wishes or pending gift reservations need the current capacity. Increase the limit or wait for pending checkouts.',409);
+  return ok({saved:true});
  }
  if(method==='POST'&&action==='hide'){
   await stmt(db,'UPDATE messages SET hidden=1 WHERE id=? AND calendar_id=?',b.message,id).run();return ok({saved:true});
