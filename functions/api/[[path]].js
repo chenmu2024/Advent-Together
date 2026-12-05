@@ -62,13 +62,18 @@ export async function onRequest({request,env,params}){
  }
  if(path==='my'&&method==='GET'){if(!guest)return ok({calendars:[]});const rows=await stmt(db,'SELECT id,name,theme,start_date,days,expires_at FROM calendars WHERE owner_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 100',guest,now()).all();return ok({calendars:rows.results})}
  if(path==='orders'&&method==='GET'){if(!guest)return ok({orders:[]});const rows=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE buyer_id=? ORDER BY created_at DESC LIMIT 100',guest).all();return ok({orders:rows.results})}
+ if(path==='order'&&method==='GET'){
+  if(!guest||!validId(u.searchParams.get('id')))return err('Order not found',404);
+  const order=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE id=? AND buyer_id=?',u.searchParams.get('id'),guest).first();
+  return order?ok({order}):err('Order not found',404);
+ }
  if(path==='checkout'&&method==='POST'){
   if(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true')return err('Purchases are not enabled. You can still send a free gift.',503);
   {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
   const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
-  let r;try{r=await startCheckout({db,env,guest,calendar,body:b,origin:u.origin,token,hash})}catch(e){return ok({error:'Checkout is temporarily unavailable or this product is already owned. No new charge has been requested by this page.'},409,newCookie)}
+  let r;try{r=await startCheckout({db,env,guest,calendar,body:b,origin:u.origin,token,hash})}catch(e){return ok({error:'Checkout is temporarily unavailable or this product is already owned. No new charge has been requested by this page.',guestRecovery:recovery},409,newCookie)}
   return ok({...r,guestRecovery:recovery},201,newCookie);
  }
  if(path==='order-recover'&&method==='POST'){
@@ -139,13 +144,13 @@ export async function onRequest({request,env,params}){
  AND (SELECT COUNT(*) FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL)+(SELECT COUNT(*) FROM orders WHERE calendar_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')=?)<CASE WHEN ?=1 THEN 30 ELSE 1 END
  AND NOT EXISTS(SELECT 1 FROM messages WHERE calendar_id=? AND door=? AND sender_id=? AND deleted_at IS NULL)
  AND (SELECT COUNT(DISTINCT door) FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL)<?`,mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,id,now()-20*60000,door,c.multi,id,door,guest,id,guest,c.per_guest).run();
-  if(!r.meta.changes)return err('That door is full or your message limit has been reached.',409);
+  if(!r.meta.changes)return ok({error:'That door is full or your message limit has been reached.',guestRecovery:recovery},409,newCookie);
   return ok({id:mid,recovery},201,newCookie);
  }
  if(method==='POST'&&action==='edit'){
   if(!guest)return err('Not authorized',403);
-  const m=await stmt(db,'SELECT door FROM messages WHERE id=? AND calendar_id=? AND sender_id=? AND deleted_at IS NULL',b.message,id,guest).first();
-  if(!m||m.door<0||isUnlocked(c,m.door))return err('Only your own unopened messages may be changed',403);
+  const m=await stmt(db,'SELECT door,wrapping FROM messages WHERE id=? AND calendar_id=? AND sender_id=? AND deleted_at IS NULL',b.message,id,guest).first();
+  if(!m||m.wrapping!=='classic'||m.door<0||isUnlocked(c,m.door))return err('Only your own unopened messages may be changed',403);
   if(b.remove===true)await stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]' WHERE id=? AND sender_id=?",now(),b.message,guest).run();
   else{const body=clean(b.body,500);if(!body)return err('Message is empty');await stmt(db,'UPDATE messages SET body=? WHERE id=? AND sender_id=?',body,b.message,guest).run()}
   return ok({saved:true});

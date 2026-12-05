@@ -27,6 +27,10 @@ test('calendar creation, private notes, date locks, session recovery and deletio
  assert.equal((await call('checkout',{cookie:owner.cookie,body:{calendar:owner.id,sku:'GIFT01'}})).status,503);
  assert.equal((await call(path+'/message',{cookie:owner.cookie,body:{door:1,body:'self note',turnstileToken:'dev'}})).status,403);
  assert.equal((await call(path+'/bonus',{cookie:friend.cookie})).status,403);
+ const paidId='f'.repeat(48);sql.prepare("INSERT INTO messages(id,calendar_id,sender_id,door,sender_name,body,wrapping,created_at) VALUES(?,?,?,?,?,?,'GIFT01',?)").run(paidId,owner.id,sql.prepare('SELECT sender_id FROM messages WHERE id=?').get(friend.id).sender_id,1,'Friend','Paid future gift',Date.now());
+ assert.equal((await call(path+'/edit',{cookie:friend.cookie,body:{message:paidId,remove:true}})).status,403);
+ assert.equal((await call('order',{cookie:friend.cookie,query:'?id='+'f'.repeat(48)})).status,404);
+ assert.equal((await call('ops/status')).status,404);
  assert.deepEqual((await call(path+'/bonus',{cookie:owner.cookie})).messages,[]);
  const restored=await call('recover',{body:{code:owner.recovery,turnstileToken:'dev'}});assert.equal(restored.status,200);assert.equal((await call(path,{cookie:restored.cookie})).owner,true);assert.equal((await call(path,{cookie:owner.cookie})).owner,false);
  assert.equal((await call(path+'/delete',{cookie:restored.cookie,body:{}})).status,200);

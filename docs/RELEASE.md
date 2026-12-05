@@ -16,3 +16,5 @@ Set SITE_URL to verified primary domain and PUBLIC_RELEASE_INDEX=true only after
 
 ## Settlement recovery
 The authenticated `/api/ops/reconcile` job reads up to 20 failed merchant webhook deliveries using the official GraphQL API, checks environment/store identity, and replays payment then refund events through the same database transaction. Real provider acceptance, pagination/backlog monitoring and dispute reconciliation remain launch gates. Closing new sales no longer disables settlement while the environment credentials remain configured. Multiple successful refund amounts are summed atomically; only full refund revokes the related entitlement. No provider data or keys are printed. Tests inject simulated provider responses and do not represent real Waffo transactions.
+
+Order return links now identify an opaque order ID, but the order endpoint requires the purchasing session. Lost sessions can use the separate private order recovery code; no private code goes in a URL. Paid messages cannot be edited or withdrawn through the free message API. Merchant-side payment and refund validation remains mandatory.
