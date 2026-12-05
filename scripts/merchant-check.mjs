@@ -49,3 +49,7 @@ assert.equal(catalog.products.length,18);
 for(const p of expected)assert.ok(catalog.products.some(x=>x.sku===p.sku&&x.cents===p.cents&&!x.disabled));
 const retired=await get('/api/ops/pilot-ledger');assert.equal(retired.status,404);
 console.log('Public sales: 18 verified SKUs; temporary diagnostic retired. No live order created by CI.');
+
+// Verify the new read-only aggregate route after the updated deployment is reachable.
+let funnel;for(let i=0;i<18;i++){const r=await get('/api/ops/funnel');if(r.status===200){funnel=await r.json();break}if(r.status!==404)throw Error('Funnel HTTP '+r.status);await new Promise(r=>setTimeout(r,5000))}
+assert.equal(funnel?.ok,true,'Aggregate reporting not deployed');assert.equal(funnel.windowDays,7);console.log('Aggregate reporting: OK; optional counters enabled='+funnel.optional.enabled+'; optional schema available='+funnel.optional.schemaAvailable);

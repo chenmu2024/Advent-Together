@@ -20,6 +20,10 @@ export const privacySections=[
     "When optional digital purchases are enabled and you choose to check out, our payment partner Waffo Pancake (Merchant of Record) receives information needed to create and administer the purchase, such as an internal buyer identifier, product identifier, order identifier, currency, amount and transaction-related metadata. Waffo and its payment service providers may collect payment details, billing information, contact information and fraud-prevention signals directly through their hosted checkout. We receive relevant order, payment, fulfillment and refund information to deliver digital goods, provide support, reconcile transactions and satisfy applicable obligations. Card details are entered on the hosted payment page, not collected by our website. We do not send private calendar wishes or recovery codes to Waffo. Availability of checkout is subject to merchant approval and payment verification."
   ],
   [
+    "Optional browser bookmarks",
+    "If you choose to save a friend’s invitation, its identifier and calendar display name stay in local storage on the current browser. These bookmarks are not synced to our server and do not contain private messages or recovery codes. Remove them individually or clear all saved invitations in My calendars, especially on a shared device. The browser may also retain its ordinary browsing history."
+  ],
+  [
     "Other recipients and user-directed sharing",
     "If you choose to share a link through a third-party social or messaging platform, that platform may process the shared link and related information according to its own policy. We may disclose relevant information to competent authorities or other authorized recipients when legally required, or when reasonably necessary to investigate fraud, protect users, enforce our terms or establish or defend legal claims, subject to applicable law. Our support email may be handled by email infrastructure providers to deliver and respond to your correspondence."
   ],
