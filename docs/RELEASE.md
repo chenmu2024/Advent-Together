@@ -32,3 +32,5 @@ Merchant onboarding diagnostics are authenticated and return fixed reason codes 
 
 ### Cloudflare signing compatibility
 Live onboarding identified SDK_SIGNING_OR_VALIDATION_FAILED before outgoing HTTP. Use a Web Crypto RSA-SHA256 adapter implementing the pinned SDK v0.25.0 wire protocol for GraphQL, authenticated checkout and raw webhook verification. Retain signed amount, store, mode, order validation and idempotency. Official SDK built-in public verification keys are pinned in the adapter; optionally configure the provider's per-environment public key for rotation. Tests compare deterministic signatures against Node crypto and cover checkout and webhook rejection. Real checkout stays disabled until provider catalog and test payment acceptance.
+
+The production compatibility date is 2025-11-01. Cloudflare's fetch redirect:error support was introduced in November 2026; use redirect:manual and reject all 3xx responses before parsing or forwarding credentials. See https://developers.cloudflare.com/workers/runtime-apis/request/ .

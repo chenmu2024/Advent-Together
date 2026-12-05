@@ -63,7 +63,7 @@ export async function auditMerchantCatalog(env){
  if(!/^MER_[A-Za-z0-9]+$/.test(env.WAFFO_MERCHANT_ID||''))return fail('WAFFO_MERCHANT_ID_MISSING_OR_INVALID');
  if(typeof env.WAFFO_PRIVATE_KEY!=='string'||!env.WAFFO_PRIVATE_KEY.trim())return fail('WAFFO_PRIVATE_KEY_MISSING');
  let reached=false,httpStatus=0;
- const transport=async(url,opts)=>{if(new URL(url).origin!=='https://api.waffo.ai')throw Error('Unexpected provider host');reached=true;const res=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});httpStatus=res.status;return res};
+ const transport=async(url,opts)=>{if(new URL(url).origin!=='https://api.waffo.ai')throw Error('Unexpected provider host');reached=true;const res=await fetch(url,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000)});httpStatus=res.status;return res};
  let client;try{await importMerchantKey(env.WAFFO_PRIVATE_KEY);client=edgeClient({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY,fetch:transport})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
  let result;try{result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}})}catch{ return {...fail(!reached?'SDK_SIGNING_OR_VALIDATION_FAILED':httpStatus?'PROVIDER_RESPONSE_PARSE_FAILED':'PROVIDER_NETWORK_FAILED'),httpStatus}; }
  if(result.errors?.length)return {...fail('PROVIDER_GRAPHQL_REJECTED'),httpStatus};
