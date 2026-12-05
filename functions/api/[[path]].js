@@ -102,12 +102,16 @@ export async function onRequest({request,env,params}){
   const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL GROUP BY door',id).all();
   const owned=Array.from(await ownedSkus(db,id)).filter(s=>!s.startsWith('GIFT'));
   const visibleOwned=owner?owned:owned.filter(s=>s.startsWith('CAL')||s==='PASS01');
-  return ok({calendar:publicCalendar(c),owner,owned:visibleOwned,counts:count.results,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
+  return ok({calendar:publicCalendar(c),owner,owned:visibleOwned,counts:count.results.filter(x=>x.door>=0),bonusCount:count.results.find(x=>x.door===-1)?.count||0,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
  }
  if(method==='GET'&&action==='own-messages'){
   if(!guest)return ok({messages:[]});
   const rows=await stmt(db,'SELECT id,door,sender_name,body,paper,sticker,wrapping FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL',id,guest).all();
   return ok({messages:rows.results});
+ }
+ if(method==='GET'&&action==='bonus'){
+  if(!owner)return err('Only the calendar owner can open gifts',403);
+  const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=-1 AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id).all();return ok({messages:rows.results});
  }
  if(method==='GET'&&action==='archive'){
   if(!owner)return err('Not authorized',403);
@@ -132,16 +136,16 @@ export async function onRequest({request,env,params}){
   const mid=token(),paper=['ivory','rose','blue','green'].includes(b.paper)?b.paper:'ivory',sticker=['star','heart','snow','tree'].includes(b.sticker)?b.sticker:'star';
   const r=await stmt(db,`INSERT INTO messages(id,calendar_id,sender_id,door,sender_name,body,wrapping,paper,sticker,created_at)
  SELECT ?,?,?,?,?,?,'classic',?,?,? WHERE EXISTS(SELECT 1 FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?)
- AND (SELECT COUNT(*) FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL)<CASE WHEN ?=1 THEN 30 ELSE 1 END
+ AND (SELECT COUNT(*) FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL)+(SELECT COUNT(*) FROM orders WHERE calendar_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')=?)<CASE WHEN ?=1 THEN 30 ELSE 1 END
  AND NOT EXISTS(SELECT 1 FROM messages WHERE calendar_id=? AND door=? AND sender_id=? AND deleted_at IS NULL)
- AND (SELECT COUNT(DISTINCT door) FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL)<?`,mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,c.multi,id,door,guest,id,guest,c.per_guest).run();
+ AND (SELECT COUNT(DISTINCT door) FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL)<?`,mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,id,now()-20*60000,door,c.multi,id,door,guest,id,guest,c.per_guest).run();
   if(!r.meta.changes)return err('That door is full or your message limit has been reached.',409);
   return ok({id:mid,recovery},201,newCookie);
  }
  if(method==='POST'&&action==='edit'){
   if(!guest)return err('Not authorized',403);
   const m=await stmt(db,'SELECT door FROM messages WHERE id=? AND calendar_id=? AND sender_id=? AND deleted_at IS NULL',b.message,id,guest).first();
-  if(!m||isUnlocked(c,m.door))return err('Only your own unopened messages may be changed',403);
+  if(!m||m.door<0||isUnlocked(c,m.door))return err('Only your own unopened messages may be changed',403);
   if(b.remove===true)await stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]' WHERE id=? AND sender_id=?",now(),b.message,guest).run();
   else{const body=clean(b.body,500);if(!body)return err('Message is empty');await stmt(db,'UPDATE messages SET body=? WHERE id=? AND sender_id=?',body,b.message,guest).run()}
   return ok({saved:true});

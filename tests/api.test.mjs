@@ -31,6 +31,9 @@ test('calendar creation, private notes, date locks, session recovery and deletio
  assert.equal((await call(path+'/archive',{cookie:friend.cookie})).status,403);
  assert.equal((await call(path+'/archive',{cookie:owner.cookie})).messages.length,1);
  assert.equal((await call('checkout',{cookie:owner.cookie,body:{calendar:owner.id,sku:'GIFT01'}})).status,503);
+ assert.equal((await call(path+'/message',{cookie:owner.cookie,body:{door:1,body:'self note',turnstileToken:'dev'}})).status,403);
+ assert.equal((await call(path+'/bonus',{cookie:friend.cookie})).status,403);
+ assert.deepEqual((await call(path+'/bonus',{cookie:owner.cookie})).messages,[]);
  const restored=await call('recover',{body:{code:owner.recovery,turnstileToken:'dev'}});assert.equal(restored.status,200);assert.equal((await call(path,{cookie:restored.cookie})).owner,true);assert.equal((await call(path,{cookie:owner.cookie})).owner,false);
  assert.equal((await call(path+'/delete',{cookie:restored.cookie,body:{}})).status,200);
  assert.equal((await call(path)).status,404);
