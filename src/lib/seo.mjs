@@ -1,5 +1,5 @@
 export const isRelease=(site,flag)=>!!site&&flag==='true';
-export function canonicalPath(path){return path==='/'?'/':'/'+path.replace(/^\/+|\/+$/g,'')+'/'}
+export function canonicalPath(path){const clean=path.replace(/^\/+|\/+$/g,'');return clean?'/'+clean+'/':'/'}
 export function pageUrl(site,path){return new URL(canonicalPath(path),site).href}
 export const toolsKinds=new Set(['create','countdown','ideas','card']);
 export function schemaFor({site,path,title,description,kind}){const url=pageUrl(site,path),root=pageUrl(site,'');const page={'@context':'https://schema.org','@type':'WebPage',name:title,description,url,isPartOf:{'@type':'WebSite',name:'Advent Together',url:root}};const nodes=[page];if(toolsKinds.has(kind))nodes.push({'@context':'https://schema.org','@type':'WebApplication',name:title,url,description,applicationCategory:'LifestyleApplication',operatingSystem:'Any',offers:{'@type':'Offer',price:'0',priceCurrency:'USD',description:'Core tool is free; optional gifts are priced separately.'}});if(path&&path!=='/')nodes.push({'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Advent Together',item:root},{'@type':'ListItem',position:2,name:title,item:url}]});return nodes}
