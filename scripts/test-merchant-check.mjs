@@ -28,3 +28,5 @@ if(process.env.GITHUB_EVENT_PATH){
   process.env.QA_PLAYWRIGHT=prefix;await import('./hosted-sandbox-e2e.mjs');
  }
 }
+
+if(process.env.GITHUB_EVENT_PATH){const {readFileSync}=await import('node:fs');const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));if(event.head_commit?.message?.includes('[sandbox-qa-refund]'))await import('./sandbox-qa-refund.mjs');}
