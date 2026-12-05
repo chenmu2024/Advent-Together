@@ -38,5 +38,5 @@ test('calendar creation, private notes, date locks, session recovery and deletio
 });
 test('production defaults fail closed if challenge not configured',async()=>{
  const {db}=makeDb();const response=await onRequest({request:new Request('https://example.com/api/create',{method:'POST',headers:{Origin:'https://example.com','Content-Type':'application/json'},body:'{}'}),env:{DB:db},params:{path:['create']}});
- assert.equal(response.status,403)
+ assert.equal(response.status,503);assert.equal((await response.json()).code,'TURNSTILE_NOT_CONFIGURED')
 });

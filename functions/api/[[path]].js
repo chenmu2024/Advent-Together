@@ -1,6 +1,7 @@
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,startSandboxCheckout,handleSandboxWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
+import {verifyTurnstile} from '../../shared/turnstile.mjs';
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -21,18 +22,15 @@ async function rate(db,subject,action,limit){
  return !!r;
 }
 async function challenge(env,body,request){
- if(env.ALLOW_UNPROTECTED_DEV==='true')return true;
- if(!env.TURNSTILE_SECRET||typeof body.turnstileToken!=='string')return false;
- const data=new URLSearchParams({secret:env.TURNSTILE_SECRET,response:body.turnstileToken});
- const res=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:data});
- const result=await res.json();return result.success===true&&result.hostname===new URL(request.url).hostname;
+ const failure=await verifyTurnstile(env,body,request);
+ return failure?ok({error:failure.message,code:failure.code},failure.status):null;
 }
 async function newGuest(db,secure){const id=token(),recover=token(),s=token();await db.batch([stmt(db,'INSERT INTO guests VALUES(?,?,?)',id,await hash(recover),now()),stmt(db,'INSERT INTO sessions VALUES(?,?,?)',await hash(s),id,now()+ttl)]);return {id,recover,cookie:cookie(s,secure)}}
 async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SELECT * FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?',id,now()).first()}
 function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
- if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',paymentsEnabled:false,sandboxEnabled:sandboxReady(env),devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
+ if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),paymentsEnabled:false,sandboxEnabled:sandboxReady(env),devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:false});
  if(!db)return err('Calendar service has not been configured.',503);
  if(path==='webhooks/waffo/test'&&method==='POST'){try{return await handleSandboxWebhook({db,env,request})}catch{return err('Webhook processing unavailable',503)}}
@@ -47,7 +45,7 @@ export async function onRequest({request,env,params}){
   if(!b||typeof b!=='object'||Array.isArray(b))return err('Invalid request');
  }
  if(path==='recover'&&method==='POST'){
-  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';
   if(!(await rate(db,await hash(ip),'recover',12)))return err('Try again later',429);
   if(!validId(b.code))return err('Invalid recovery code');
@@ -59,7 +57,7 @@ export async function onRequest({request,env,params}){
  if(path==='orders'&&method==='GET'){if(!guest)return ok({orders:[]});const rows=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE buyer_id=? ORDER BY created_at DESC LIMIT 100',guest).all();return ok({orders:rows.results})}
  if(path==='checkout'&&method==='POST'){
   if(!sandboxReady(env))return err('Purchases are not enabled. You can still send a free gift.',503);
-  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
   const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
@@ -67,7 +65,7 @@ export async function onRequest({request,env,params}){
   return ok({...r,guestRecovery:recovery},201,newCookie);
  }
  if(path==='order-recover'&&method==='POST'){
-  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  {const failure=await challenge(env,b,request);if(failure)return failure;}
   if(!validId(b.code))return err('Invalid order recovery code');
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'order-recover',12)))return err('Try again later',429);
   const order=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE recovery_hash=?',await hash(b.code)).first();
@@ -75,7 +73,7 @@ export async function onRequest({request,env,params}){
  }
  if(path.startsWith('webhooks/'))return err('Payment integration not configured',503);
  if(path==='create'&&method==='POST'){
-  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'create-ip',30)))return err('Too many requests',429);
   const name=clean(b.name,60),theme=b.theme,mode=b.mode,timezone=clean(b.timezone,80);
   if(!name||!freeThemes.includes(theme))return err('Enter a name and choose a free theme');
@@ -115,7 +113,7 @@ export async function onRequest({request,env,params}){
   const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok({messages:rows.results});
  }
  if(method==='POST'&&action==='message'){
-  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'message-ip',60)))return err('Too many requests',429);
   const door=Number(b.door),body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
   if(!Number.isInteger(door)||door<0||door>=c.days||!body)return err('Choose a door and write a message');
@@ -139,7 +137,7 @@ export async function onRequest({request,env,params}){
   return ok({saved:true});
  }
  if(method==='POST'&&action==='report'){
-  if(!(await challenge(env,b,request)))return err('Complete the security check',403);
+  {const failure=await challenge(env,b,request);if(failure)return failure;}
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie}
   if(!(await rate(db,guest,'report',5)))return err('Too many reports',429);
   const reason=clean(b.reason,500);if(!reason)return err('Please enter a reason');
