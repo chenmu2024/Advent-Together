@@ -37,3 +37,5 @@ The production compatibility date is 2025-11-01. Cloudflare's fetch redirect:err
 
 ### Verified production catalog — 2026-12-05
 Merchant onboarding run 47492320385 (job 145590364371) returned HTTP 200 and matched all 18 active USD products. The verified public product ID mapping is now in wrangler.toml; credentials remain encrypted in Cloudflare. Merchant audit reports whether the deployed mapping matches Waffo and whether migration 0004's table and indexes exist. Apply migration 0004 through the existing D1 console; do not enable CALENDAR_EXTRAS_ENABLED before verifying schema. SALES and LIVE_ACCEPTED remain false. Catalog success does not prove actual payment, signed delivery, or refund behavior.
+
+2026-12-05: Merchant onboarding run 47493332744, job 145591533541, confirmed the production catalog mapping and all three migration 0004 objects. Enable CALENDAR_EXTRAS_ENABLED in wrangler.toml; keep PAYMENTS_ENABLED and WAFFO_LIVE_ACCEPTED false until checkout, fulfillment, refund and operational acceptance.
