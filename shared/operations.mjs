@@ -18,6 +18,7 @@ export async function operations({db,env,request,path}){
  let calendarExtrasSchema=false;try{if(db){const row=await db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE (type='table' AND name='calendar_extras') OR (type='index' AND name IN ('orders_calendar_gift_reservations','messages_calendar_sender_door'))").first();calendarExtrasSchema=Number(row?.n)===3;}}catch{}
  return response({...result,readiness:{mappingConfigured,calendarExtrasSchema,calendarExtrasEnabled:env.CALENDAR_EXTRAS_ENABLED==='true',salesEnabled:env.PAYMENTS_ENABLED==='true',liveAccepted:env.WAFFO_LIVE_ACCEPTED==='true'}});
  }catch{return response({ok:false,error:'Merchant catalog verification unavailable; check production key, store and environment.'},503)}}
+ if(path==='ops/test-catalog'&&request.method==='GET'&&env.APP_ENV==='test'){try{return response(await auditMerchantCatalog(env,'test'))}catch{return response({ok:false,error:'Test catalog verification unavailable'},503)}}
  if(!db)return response({error:'Database unavailable'},503);
  const at=Date.now(),day=86400000;
  if(path==='ops/status'&&request.method==='GET'){

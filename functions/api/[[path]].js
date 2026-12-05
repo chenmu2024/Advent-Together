@@ -1,3 +1,4 @@
+import {testDbVerified,TEST_ORIGIN} from '../../shared/test-environment.mjs';
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
@@ -31,6 +32,7 @@ async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SE
 function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
+ if(env.APP_ENV==='test'&&(u.origin!==TEST_ORIGIN||!await testDbVerified(db)))return err('Isolated test database or hostname not verified',503);
  if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
  if(path.startsWith('ops/')){try{return await operations({db,env,request,path})}catch{return err('Operations unavailable',503)}}

@@ -18,3 +18,20 @@ binding = "DB"
 database_name = "advent-together"
 database_id = "d1f9d52d-4ebf-4aca-bc62-1c1042cb58c1"
 migrations_dir = "migrations"
+
+# Temporary payment acceptance environment. Never bind the production D1 here.
+[env.preview.vars]
+APP_ENV = "test"
+PAYMENTS_ENABLED = "false"
+WAFFO_LIVE_ACCEPTED = "false"
+WAFFO_SANDBOX_ENABLED = "false"
+CALENDAR_EXTRAS_ENABLED = "true"
+WAFFO_TEST_STORE_ID = "STO_0jC2lFC77XTYCMpSAfB1YA"
+TURNSTILE_SITE_KEY = "0x4AAAAAAGgZJ4yAt7i6JG7Z"
+SUPPORT_EMAIL = "contact@adventcalendarforfriends.online"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "advent-together-test"
+database_id = "9d309650-843e-4590-b0d1-2840481c44a5"
+migrations_dir = "migrations"

@@ -56,17 +56,19 @@ export async function failedDeliveries(env,mode='test'){
 }
 
 // Read-only production catalog audit, independent of checkout enablement and SKU mapping.
-export async function auditMerchantCatalog(env){
+export async function auditMerchantCatalog(env,mode='prod'){
+ const test=mode==='test',prefix=test?'WAFFO_TEST_':'WAFFO_';
+ const merchantId=env[prefix+'MERCHANT_ID'],privateKey=env[prefix+'PRIVATE_KEY'],storeId=env[prefix+'STORE_ID'];
  const fail=reason=>({ok:false,reason,matched:[],issues:[],mapping:null});
- if(env.APP_ENV!=='prod')return fail('APP_ENV_NOT_PROD');
- if(env.WAFFO_STORE_ID!==APPROVED_STORE)return fail('WAFFO_STORE_ID_MISSING_OR_MISMATCH');
- if(!/^MER_[A-Za-z0-9]+$/.test(env.WAFFO_MERCHANT_ID||''))return fail('WAFFO_MERCHANT_ID_MISSING_OR_INVALID');
- if(typeof env.WAFFO_PRIVATE_KEY!=='string'||!env.WAFFO_PRIVATE_KEY.trim())return fail('WAFFO_PRIVATE_KEY_MISSING');
+ if(env.APP_ENV!==mode)return fail('APP_ENV_MISMATCH');
+ if(storeId!==APPROVED_STORE)return fail('WAFFO_STORE_ID_MISSING_OR_MISMATCH');
+ if(!/^MER_[A-Za-z0-9]+$/.test(merchantId||''))return fail('WAFFO_MERCHANT_ID_MISSING_OR_INVALID');
+ if(typeof privateKey!=='string'||!privateKey.trim())return fail('WAFFO_PRIVATE_KEY_MISSING');
  let reached=false,httpStatus=0;
  const transport=async(url,opts)=>{if(new URL(url).origin!=='https://api.waffo.ai')throw Error('Unexpected provider host');reached=true;const res=await fetch(url,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000)});httpStatus=res.status;return res};
- let client;try{await importMerchantKey(env.WAFFO_PRIVATE_KEY);client=edgeClient({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY,fetch:transport})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
+ let client;try{await importMerchantKey(privateKey);client=edgeClient({merchantId,privateKey,fetch:transport})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
  let result;try{result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}})}catch{ return {...fail(!reached?'SDK_SIGNING_OR_VALIDATION_FAILED':httpStatus?'PROVIDER_RESPONSE_PARSE_FAILED':'PROVIDER_NETWORK_FAILED'),httpStatus}; }
  if(result.errors?.length)return {...fail('PROVIDER_GRAPHQL_REJECTED'),httpStatus};
  if(result.data?.store?.id!==APPROVED_STORE)return fail('PROVIDER_STORE_NOT_FOUND');
- try{return matchMerchantCatalog(result.data.store)}catch{return fail('PROVIDER_CATALOG_FORMAT_INVALID')}
+ try{return matchMerchantCatalog(result.data.store,test?['GIFT01','CAL01','BOOK01']:null)}catch{return fail('PROVIDER_CATALOG_FORMAT_INVALID')}
 }
