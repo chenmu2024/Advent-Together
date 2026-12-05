@@ -5,6 +5,7 @@ pages_build_output_dir = "./dist"
 # Single D1 binding for the Pages application; no secrets in this file.
 # Production payments remain disabled. Do not commit secrets.
 [vars]
+TURNSTILE_SITE_KEY = "0x4AAAAAAGgZJ4yAt7i6JG7Z"
 PAYMENTS_ENABLED = "false"
 
 [[d1_databases]]
