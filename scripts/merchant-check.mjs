@@ -15,3 +15,6 @@ assert.equal(Object.keys(result.mapping).length,expected.length);for(const p of 
 console.log('Matched active products: '+expected.length);console.log('WAFFO_PRODUCTS='+JSON.stringify(result.mapping));
 
 if(result.readiness){for(const [key,value] of Object.entries(result.readiness))console.log('Readiness '+key+': '+value);assert.equal(result.readiness.salesEnabled,false);assert.equal(result.readiness.liveAccepted,false);assert.equal(result.readiness.mappingConfigured,true,'Production catalog mapping not deployed');}else throw Error('New merchant readiness diagnostic not deployed');
+
+assert.equal(c.humanVerificationRequired,false,'Production CAPTCHA-free release not deployed');assert.equal(c.abuseProtection,'rate-limits');
+const probe=await fetch(base+'/api/create',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});const validation=await probe.json();assert.equal(probe.status,400);assert.equal(validation.error,'Enter a name and choose a free theme');console.log('Production no-CAPTCHA validation: HTTP 400, no calendar created');
