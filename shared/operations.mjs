@@ -21,7 +21,7 @@ export async function operations({db,env,request,path}){
  }catch{return response({ok:false,error:'Merchant catalog verification unavailable; check production key, store and environment.'},503)}}
  if(path==='ops/test-catalog'&&request.method==='GET'&&env.APP_ENV==='test'){try{return response(await auditMerchantCatalog(env,'test'))}catch{return response({ok:false,error:'Test catalog verification unavailable'},503)}}
  if(!db)return response({error:'Database unavailable'},503);
- if(path==='ops/qa-refund'&&request.method==='POST'&&env.APP_ENV==='test'){try{const result=await qaRefund({db,env,request});return response(result,result.ok?200:409)}catch{return response({ok:false,error:'Sandbox refund operation unavailable'},503)}}
+ if(path==='ops/qa-refund'&&request.method==='GET'&&env.APP_ENV==='test'){const result=await qaRefund({db,env,request});return response(result,result.ok?200:409)}
  const at=Date.now(),day=86400000;
  if(path==='ops/status'&&request.method==='GET'){
   const totals=await st(db,"SELECT COUNT(*) AS orders,COALESCE(SUM(CASE WHEN payment_state='paid' AND fulfillment_state='fulfilled' THEN amount_cents ELSE 0 END),0) AS fulfilled_subtotal_cents,SUM(CASE WHEN payment_state='paid' AND fulfillment_state!='fulfilled' THEN 1 ELSE 0 END) AS unfulfilled,SUM(CASE WHEN payment_state='refund_review' OR fulfillment_state='refund_required' THEN 1 ELSE 0 END) AS refunds_review,SUM(CASE WHEN payment_state='pending' AND created_at<? AND provider_session IS NOT NULL THEN 1 ELSE 0 END) AS stale_checkouts FROM orders",at-3600000).first();
