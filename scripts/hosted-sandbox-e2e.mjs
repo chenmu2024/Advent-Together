@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {TEST_ORIGIN} from '../shared/test-environment.mjs';
 const {chromium}=await import(pathToFileURL(process.env.QA_PLAYWRIGHT+'/node_modules/playwright/index.mjs').href);
+const trustedProvider=url=>{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&(u.hostname==='waffo.ai'||u.hostname.endsWith('.waffo.ai'))};
 const random=()=>randomBytes(24).toString('hex');
 async function call(path,body,cookie){
  const r=await fetch(TEST_ORIGIN+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{...(cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{Origin:TEST_ORIGIN,'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual',signal:AbortSignal.timeout(25000)});
@@ -29,21 +30,20 @@ async function pay(sku,cookie,extra,amount){
   stage='customer details';const email=await waitFor(page,f=>f.locator('input[type=email],input[autocomplete=email]'),5000);
   if(email){await email.fill('qa+'+sku.toLowerCase()+'@example.com');const next=await waitFor(page,f=>f.getByRole('button',{name:/^continue$/i}),5000);assert.ok(next,'Customer details continue not found');await next.click({timeout:7000});}
   stage='card selection';const card=await waitFor(page,f=>f.getByText(/credit\s*\/\s*debit card|credit or debit card/i),10000);if(card)await card.click({timeout:5000});
-  stage='test card';const quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),3500)||await visible(page,f=>f.getByText(/^success$/i));
-  if(quick){await quick.click({timeout:5000});console.log(sku+' used sandbox quick fill');}
-  else{
-   const number=await waitFor(page,f=>f.locator('input[autocomplete="cc-number"],input[name*="cardNumber" i],input[placeholder*="0000"]'),6000);
-   assert.ok(number,'Test card field not found');await number.fill('4576750000000110');
-   const expiry=await visible(page,f=>f.locator('input[autocomplete="cc-exp"],input[placeholder*="MM"]'));assert.ok(expiry,'Expiry field missing');await expiry.fill('12/30');
-   const cvc=await visible(page,f=>f.locator('input[autocomplete="cc-csc"],input[placeholder*="CVC" i],input[placeholder*="CVV" i]'));assert.ok(cvc,'CVC field missing');await cvc.fill('123');
-  }
+  stage='test card';
+  console.log(sku+' payment page origin: '+new URL(page.url()).origin);
+  assert.ok(trustedProvider(page.url()),'Unrecognized payment page host; no payment submitted');
+  const quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),7000);
+  assert.ok(quick,'Official sandbox Quick Fill Success required; no payment submitted');
+  assert.ok(trustedProvider(page.url()),'Unrecognized payment page');
+  await quick.click({timeout:5000});console.log(sku+' used sandbox quick fill');
   for(const f of page.frames()){
    for(const [selector,value] of [['input[type=email],input[autocomplete=email]','qa@example.com'],['input[autocomplete=cc-name],input[autocomplete=name]','QA Test'],['input[autocomplete=postal-code],input[name*="postal" i],input[name*="zip" i]','10001']]){
     const loc=f.locator(selector);for(let i=0;i<await loc.count();i++){const x=loc.nth(i);if(await x.isVisible()&&!(await x.inputValue()))await x.fill(value).catch(()=>{});}
    }
   }
   stage='submit';const button=await waitFor(page,f=>f.getByRole('button',{name:/^(pay|complete payment|confirm payment|purchase|pay now|buy now)(\b|\s|\$)/i}),6500);
-  assert.ok(button,'Payment submit button not found');assert.equal(new URL(page.url()).origin,'https://pancake.waffo.ai');await button.click({timeout:7000});
+  assert.ok(button,'Payment submit button not found');assert.ok(trustedProvider(page.url()),'Unrecognized payment submit host');assert.ok(await visible(page,f=>f.getByRole('button',{name:/^decline$/i})),'Sandbox quick fill no longer present');await button.click({timeout:7000});
   stage='verified settlement';let order;for(let i=0;i<15;i++){const x=await call('order?id='+r.data.id,undefined,cookie);order=x.data.order;if(order?.payment_state==='paid'&&order?.fulfillment_state==='fulfilled')break;await new Promise(r=>setTimeout(r,2000))}
   assert.equal(order?.payment_state,'paid');assert.equal(order?.fulfillment_state,'fulfilled');assert.equal(order?.amount_cents,amount);
   const recovered=await call('order-recover',{code});assert.equal(recovered.data.order?.fulfillment_state,'fulfilled');
