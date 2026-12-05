@@ -26,7 +26,9 @@ async function pay(sku,cookie,extra,amount){
   const sandbox=await waitFor(page,f=>f.getByText(/test mode|sandbox|test payment|quick fill/i),12000);
   assert.ok(sandbox,'Visible test environment required before entering test data');
   assert.equal(new URL(page.url()).origin,'https://pancake.waffo.ai');
-  stage='card selection';const card=await visible(page,f=>f.getByText(/credit\s*\/\s*debit card|credit or debit card/i));if(card)await card.click({timeout:5000});
+  stage='customer details';const email=await waitFor(page,f=>f.locator('input[type=email],input[autocomplete=email]'),5000);
+  if(email){await email.fill('qa+'+sku.toLowerCase()+'@example.com');const next=await waitFor(page,f=>f.getByRole('button',{name:/^continue$/i}),5000);assert.ok(next,'Customer details continue not found');await next.click({timeout:7000});}
+  stage='card selection';const card=await waitFor(page,f=>f.getByText(/credit\s*\/\s*debit card|credit or debit card/i),10000);if(card)await card.click({timeout:5000});
   stage='test card';const quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),3500)||await visible(page,f=>f.getByText(/^success$/i));
   if(quick){await quick.click({timeout:5000});console.log(sku+' used sandbox quick fill');}
   else{
