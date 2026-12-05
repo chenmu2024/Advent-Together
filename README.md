@@ -2,10 +2,10 @@
 Static Astro + React UI, one D1 and Pages Functions. No ads, subscriptions, runtime AI, uploaded media or extra cloud services. All art in this repository is original SVG/CSS drawn for this project.
 
 ## Local
-Node 22+. npm install; npm test; npm run build. For backend integration use Wrangler Pages dev, with a local D1 binding and apply both migrations in order. ALLOW_UNPROTECTED_DEV=true is only for isolated local testing and must never be enabled on production. The regular Astro dev server previews the UI; dynamic API requires Pages Functions.
+Node 22+. npm install; npm test; npm run build. For backend integration use Wrangler Pages dev, with a local D1 binding and apply both migrations in order. Browser writes use same-origin JSON, bounded request bodies, and server-side rate limits in both environments. The regular Astro dev server previews the UI; dynamic API requires Pages Functions.
 
 ## Cloudflare Pages
-Connect this repo, branch main, build command npm run build, output dist, Node 22. Create one D1 database named advent-together, bind as DB, execute both migrations in order in that database. Create Turnstile widget restricted to your real host, set TURNSTILE_SITE_KEY and encrypted TURNSTILE_SECRET. Keep PAYMENTS_ENABLED=false. When domain and all release gates pass, set SITE_URL to https://your-domain and PUBLIC_RELEASE_INDEX=true, rebuild. Until then static pages explicitly noindex. Do not store keys in Git.
+Connect this repo, branch main, build command npm run build, output dist, Node 22. Create one D1 database named advent-together, bind as DB, execute both migrations in order in that database. No Turnstile widget or keys are required for the current release. Keep PAYMENTS_ENABLED=false. When domain and all release gates pass, set SITE_URL to https://your-domain and PUBLIC_RELEASE_INDEX=true, rebuild. Until then static pages explicitly noindex. See the current release instructions before enabling sales. Do not store keys in Git.
 
 ## Release status
 Working implementation code: date presets, timezone check, database-backed guest creation/recovery, invitations, message submission/edit/withdraw, owner-only date reveal, hide/delete, themes, local poster/card/ICS, countdowns, catalog preview, 36 static route entries (invitation template rewritten from /c/:code).
