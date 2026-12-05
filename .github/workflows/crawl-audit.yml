@@ -1,0 +1,19 @@
+name: Public crawl audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/crawl-audit.mjs','.github/workflows/crawl-audit.yml','public/_headers']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify public production crawlability
+        run: node scripts/crawl-audit.mjs
