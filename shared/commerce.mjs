@@ -50,7 +50,7 @@ export async function startCheckout({db,env,guest,calendar,body,origin,token,has
 export async function handlePaymentWebhook({db,env,request,mode,parse=parseProviderWebhook,verify=verifyProviderPayment}){
  if(!paymentConfig(env,mode,{settlement:true}))return new Response('Disabled',{status:503});
  const raw=await request.text();if(raw.length>100000)return new Response('Too large',{status:413});
- let event;try{event=parse(raw,request.headers.get('x-waffo-signature'),env,mode)}catch{return new Response('Invalid signature or environment',{status:400})}
+ let event;try{event=await parse(raw,request.headers.get('x-waffo-signature'),env,mode)}catch{return new Response('Invalid signature or environment',{status:400})}
  return applyVerifiedEvent({db,env,event,mode,verify});
 }
 // Called only after signature verification or an authenticated merchant delivery query.

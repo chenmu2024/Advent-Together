@@ -1,7 +1,7 @@
 import {APPROVED_STORE,matchMerchantCatalog} from './merchant-catalog.mjs';
 // Provider adapter: tested interface is intentionally separate from the live API.
 // Never enable a real checkout before merchant, SKU, signed event and fulfillment acceptance.
-import {WaffoPancake,verifyWebhook} from '@waffo/pancake-ts';
+import {edgeClient,importMerchantKey,verifyEdgeWebhook} from './waffo-edge.mjs';
 import {products} from './catalog.mjs';
 export function cents(value){if(typeof value!=='string'||!/^\d{1,9}(\.\d{1,2})?$/.test(value))return null;const [a,b='']=value.split('.');return Number(a)*100+Number(b.padEnd(2,'0'))}
 export function checkoutParams({order,productId,origin}){
@@ -19,7 +19,7 @@ export function paymentConfig(env,mode='test',{settlement=false}={}){
 }
 export async function createProviderCheckout(env,order,productId,origin,mode='test'){
  const cfg=paymentConfig(env,mode);if(!cfg)throw Error('Payments disabled');
- const client=new WaffoPancake({merchantId:cfg.merchantId,privateKey:cfg.privateKey,environment:mode});
+ const client=edgeClient(cfg);
  const product=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:cfg.storeId}});
  const store=product.data?.store;
  const mapped=store?.onetimeProducts?.find(p=>p.id===productId);
@@ -28,9 +28,9 @@ export async function createProviderCheckout(env,order,productId,origin,mode='te
  const u=new URL(result.checkoutUrl);if(u.protocol!=='https:'||u.hostname!=='pancake.waffo.ai')throw Error('Unexpected checkout host');
  return result;
 }
-export function parseProviderWebhook(raw,signature,env,mode='test'){
+export async function parseProviderWebhook(raw,signature,env,mode='test'){
  const cfg=paymentConfig(env,mode,{settlement:true});if(!cfg||!signature)throw Error('Payments disabled');
- const e=verifyWebhook(raw,signature,{environment:mode});
+ const e=await verifyEdgeWebhook(raw,signature,{mode,publicKey:env[mode==='test'?'WAFFO_WEBHOOK_TEST_PUBLIC_KEY':'WAFFO_WEBHOOK_PROD_PUBLIC_KEY']||env.WAFFO_WEBHOOK_PUBLIC_KEY});
  if(e.mode!==mode||e.storeId!==cfg.storeId)throw Error('Unexpected store or environment');
  return e;
 }
@@ -42,14 +42,14 @@ export function matchesCompleted(event,order){
 
 export async function verifyProviderPayment(env,event,mode='test',order){
  const cfg=paymentConfig(env,mode,{settlement:true});if(!cfg||!order)return false;
- const client=new WaffoPancake({merchantId:cfg.merchantId,privateKey:cfg.privateKey,environment:mode});
+ const client=edgeClient(cfg);
  const result=await client.graphql.query({query:'query ($id: String!) { onetimeOrder(id: $id) { id currency status testMode onetimeProduct { id } priceSnapshot { currency subtotal taxAmount total } payments { id status snapshotAmountDetails { currency subtotal taxAmount total } } } }',variables:{id:event.data.orderId}});
  const o=result.data?.onetimeOrder,p=o?.payments?.find(p=>p.id===event.data.paymentId),price=p?.snapshotAmountDetails;
  return !result.errors?.length&&o?.id===event.data.orderId&&o.currency===order.currency&&o.status==='completed'&&o.testMode===(mode==='test')&&o.onetimeProduct?.id===order.provider_product&&p?.status==='succeeded'&&price?.currency===order.currency&&cents(price.subtotal)===order.amount_cents&&cents(price.total)===cents(event.data.chargedAmount)&&cents(price.taxAmount)===cents(event.data.listPrice?.taxAmount);
 }
 export async function failedDeliveries(env,mode='test'){
  const cfg=paymentConfig(env,mode,{settlement:true});if(!cfg)return [];
- const client=new WaffoPancake({merchantId:cfg.merchantId,privateKey:cfg.privateKey,environment:mode});
+ const client=edgeClient(cfg);
  const r=await client.graphql.query({query:'query ($storeId: String!) { webhookDeliveries(storeId: $storeId, limit: 20, filter: { status: { eq: "failed" } }) { id storeId eventType eventId payload status } }',variables:{storeId:cfg.storeId}});
  if(r.errors?.length||!Array.isArray(r.data?.webhookDeliveries))throw Error('Delivery lookup failed');
  return r.data.webhookDeliveries.filter(d=>d.storeId===cfg.storeId&&d.status==='failed').flatMap(d=>{try{const e=typeof d.payload==='string'?JSON.parse(d.payload):d.payload;return e?.mode===mode&&e.storeId===cfg.storeId&&e.eventType===d.eventType&&e.eventId===d.eventId?[e]:[]}catch{return []}});
@@ -64,7 +64,7 @@ export async function auditMerchantCatalog(env){
  if(typeof env.WAFFO_PRIVATE_KEY!=='string'||!env.WAFFO_PRIVATE_KEY.trim())return fail('WAFFO_PRIVATE_KEY_MISSING');
  let reached=false,httpStatus=0;
  const transport=async(url,opts)=>{if(new URL(url).origin!=='https://api.waffo.ai')throw Error('Unexpected provider host');reached=true;const res=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});httpStatus=res.status;return res};
- let client;try{client=new WaffoPancake({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY,fetch:transport})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
+ let client;try{await importMerchantKey(env.WAFFO_PRIVATE_KEY);client=edgeClient({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY,fetch:transport})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
  let result;try{result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}})}catch{ return {...fail(!reached?'SDK_SIGNING_OR_VALIDATION_FAILED':httpStatus?'PROVIDER_RESPONSE_PARSE_FAILED':'PROVIDER_NETWORK_FAILED'),httpStatus}; }
  if(result.errors?.length)return {...fail('PROVIDER_GRAPHQL_REJECTED'),httpStatus};
  if(result.data?.store?.id!==APPROVED_STORE)return fail('PROVIDER_STORE_NOT_FOUND');
