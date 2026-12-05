@@ -17,6 +17,6 @@ export async function onRequestGet({request,env,params}){
   }
  }catch{}
  // The existing management shell uses the same role-aware calendar component.
- const fallback=new URL('/my-calendar/',request.url);fallback.searchParams.set('id',id);
+ const fallback=new URL('/my-calendar/',request.url);fallback.searchParams.set('id',id);fallback.searchParams.set('view','friend');
  return new Response(null,{status:302,headers:{...headers,Location:fallback.href}});
 }
