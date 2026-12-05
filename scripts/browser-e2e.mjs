@@ -7,10 +7,10 @@ const persist='.wrangler/e2e-only';
 const wrangler='./node_modules/.bin/wrangler';
 const migration=spawnSync(wrangler,['d1','migrations','apply','advent-together','--local','--persist-to',persist],{stdio:'inherit',env:{...process.env,CI:'true'}});
 assert.equal(migration.status,0,'Local D1 migrations failed');
-const server=spawn(wrangler,['pages','dev','dist','--ip','127.0.0.1','--port','8788','--persist-to',persist,'--binding','ALLOW_UNPROTECTED_DEV=true'],{stdio:'inherit',env:{...process.env,CI:'true'}});
+const server=spawn(wrangler,['pages','dev','dist','--ip','127.0.0.1','--port','8788','--persist-to',persist],{stdio:'inherit',env:{...process.env,CI:'true'}});
 let browser,p,g;
 try{
- for(let i=0;i<60;i++){try{const r=await fetch(origin+'/api/config');if(r.ok&&(await r.json()).devMode===true)break}catch{}if(i===59)throw Error('Local server did not start with the test-only configuration');await new Promise(r=>setTimeout(r,1000))}
+ for(let i=0;i<60;i++){try{const r=await fetch(origin+'/api/config');if(r.ok&&(await r.json()).humanVerificationRequired===false)break}catch{}if(i===59)throw Error('Local server did not start with rate-limited configuration');await new Promise(r=>setTimeout(r,1000))}
  browser=await chromium.launch({headless:true});
  const owner=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'UTC'});
  const guest=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',isMobile:true,hasTouch:true});
@@ -52,9 +52,9 @@ try{
  const forbidden=await guest.request.get(origin+'/api/calendar/'+id+'/open?door=0');assert.equal(forbidden.status(),403);
  // Local emulator only: concurrent reads and a single-slot write contention test.
  const call=async(path,body)=>fetch(origin+'/api/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
- const testCal=await call('create',{name:'Local capacity test',timezone:'UTC',mode:'custom',start:new Date().toISOString().slice(0,10),days:2,theme:'classic',relationship:'friends',multi:false,turnstileToken:'dev'});assert.equal(testCal.status,201);const testId=(await testCal.json()).id;
+ const testCal=await call('create',{name:'Local capacity test',timezone:'UTC',mode:'custom',start:new Date().toISOString().slice(0,10),days:2,theme:'classic',relationship:'friends',multi:false});assert.equal(testCal.status,201);const testId=(await testCal.json()).id;
  const started=Date.now(),reads=await Promise.all(Array.from({length:60},()=>fetch(origin+'/api/calendar/'+testId)));assert.ok(reads.every(x=>x.status===200));console.log('60 concurrent local calendar reads completed in '+(Date.now()-started)+' ms');
- const writes=await Promise.all(Array.from({length:12},(_,i)=>call('calendar/'+testId+'/message',{door:0,body:'Local test '+i,turnstileToken:'dev'})));assert.equal(writes.filter(x=>x.status===201).length,1);assert.equal(writes.filter(x=>x.status===409).length,11);console.log('12 concurrent local writes: exactly one delivery, 11 conflicts');
+ const writes=await Promise.all(Array.from({length:12},(_,i)=>call('calendar/'+testId+'/message',{door:0,body:'Local test '+i})));assert.equal(writes.filter(x=>x.status===201).length,1);assert.equal(writes.filter(x=>x.status===409).length,11);console.log('12 concurrent local writes: exactly one delivery, 11 conflicts');
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();
  await g.locator('.calendar-board.village').waitFor();assert.equal(await g.locator('.calendar-board.village').count(),1);
  await g.goto(origin+'/christmas-messages-for-friends/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Tone').selectOption('funny');await g.getByLabel('Recipient (optional)').fill('Casey');await g.getByRole('button',{name:'Generate a wish'}).click();assert.match(await g.getByLabel('Editable wish').inputValue(),/^Casey,/);

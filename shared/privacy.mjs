@@ -13,7 +13,7 @@ export const privacySections=[
   ],
   [
     "Cloudflare — hosting, storage and security",
-    "Cloudflare provides website hosting, content delivery, server-side processing, D1 database storage and Turnstile anti-bot verification. Cloudflare may process network information, browser or device signals, challenge tokens and information transmitted to or stored by the service, including calendar data, to deliver and secure the website. Turnstile may process information to distinguish genuine visitors from automated abuse."
+    "Cloudflare provides website hosting, content delivery, server-side processing, D1 database storage and network security. Cloudflare may process network information, browser or device signals and information transmitted to or stored by the service, including calendar data, to deliver and secure the website. We use server-side rate limits and access controls to reduce abuse; no interactive human-verification service is required."
   ],
   [
     "Waffo Pancake — payment and order processing",
