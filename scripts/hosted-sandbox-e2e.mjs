@@ -29,27 +29,38 @@ async function pay(sku,cookie,extra,amount){
   assert.equal(new URL(page.url()).origin,'https://pancake.waffo.ai');
   stage='customer details';const email=await waitFor(page,f=>f.locator('input[type=email],input[autocomplete=email]'),5000);
   if(email){await email.fill('qa+'+sku.toLowerCase()+'@example.com');const next=await waitFor(page,f=>f.getByRole('button',{name:/^continue$/i}),5000);assert.ok(next,'Customer details continue not found');await next.click({timeout:7000});}
-  stage='card selection';const card=await waitFor(page,f=>f.getByText(/credit\s*\/\s*debit card|credit or debit card/i),10000);if(card)await card.click({timeout:5000});
+  stage='card selection';
+  const card=await waitFor(page,f=>f.getByRole('button',{name:/^Credit\s*\/\s*Debit Card$/i}),12000);
+  assert.ok(card,'Credit/Debit Card button missing');assert.ok(trustedProvider(page.url()),'Not sandbox cashier');await card.click({timeout:7000});
   stage='test card';
+  assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
   console.log(sku+' payment page origin: '+new URL(page.url()).origin);
-  assert.ok(trustedProvider(page.url()),'Unrecognized payment page host; no payment submitted');
-  let quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),4000);if(!quick){const toggle=await visible(page,f=>f.getByRole('button',{name:/expand quick fill/i}));if(toggle)await toggle.click();quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),7000);}
-  assert.ok(quick,'Official sandbox Quick Fill Success required; no payment submitted');
-  assert.ok(trustedProvider(page.url()),'Unrecognized payment page');
-  await quick.click({timeout:5000});const filled=await visible(page,f=>f.locator('input[name="payMethodProperties.card.pan"]'));assert.ok(filled&&((await filled.inputValue()).replace(/\D/g,'').length>=12),'Sandbox quick fill did not populate test card');console.log(sku+' used sandbox quick fill');
-  for(const f of page.frames()){
-   for(const [selector,value] of [['input[type=email],input[autocomplete=email]','qa@example.com'],['input[autocomplete=cc-name],input[autocomplete=name]','QA Test'],['input[autocomplete=postal-code],input[name*="postal" i],input[name*="zip" i]','10001']]){
-    const loc=f.locator(selector);for(let i=0;i<await loc.count();i++){const x=loc.nth(i);if(await x.isVisible()&&!(await x.inputValue()))await x.fill(value).catch(()=>{});}
-   }
-  }
-  stage='submit';const button=await waitFor(page,f=>f.getByRole('button',{name:/^(pay|complete payment|confirm payment|purchase|pay now|buy now)(\b|\s|\$)/i}),6500);
-  assert.ok(button,'Payment submit button not found');assert.ok(trustedProvider(page.url()),'Unrecognized payment submit host');assert.ok(await visible(page,f=>f.getByRole('button',{name:/^decline$/i})),'Sandbox quick fill no longer present');await button.click({timeout:7000});
+  const pan=await waitFor(page,f=>f.locator('input[name="payMethodProperties.card.pan"]'),10000);
+  assert.ok(pan,'Sandbox card form absent');
+  // Published sandbox-only Visa success test card. Never enter this outside exact sandbox origin.
+  await pan.fill('4576750000000110');
+  const expiry=await visible(page,f=>f.locator('input[name="payMethodProperties.card.expiry"]'));
+  const cvv=await visible(page,f=>f.locator('input[name="payMethodProperties.card.cvv"]'));
+  const name=await visible(page,f=>f.locator('input[name="payMethodProperties.card.name"]'));
+  assert.ok(expiry&&cvv&&name,'Incomplete card form');
+  await expiry.fill('12/30');await cvv.fill('123');await name.fill('QA Test');
+  await name.blur();
+  console.log(sku+' sandbox fields filled; name present='+!!(await name.inputValue())+'; card length='+(await pan.inputValue()).replace(/\D/g,'').length);
+  stage='submit';
+  const button=await waitFor(page,f=>f.getByRole('button',{name:/^Pay(?:\s|$)/i}),10000);
+  assert.ok(button,'Pay button missing');assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
+  await button.click({timeout:10000});
+  console.log(sku+' Pay clicked');
+  await new Promise(r=>setTimeout(r,2500));
+  const errors=await page.locator('[role="alert"],[aria-invalid="true"],[data-error]').evaluateAll(els=>els.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,name:e.getAttribute('name'),invalid:e.getAttribute('aria-invalid'),message:e.tagName==='INPUT'?null:e.textContent.trim().slice(0,120)}))).catch(()=>[]);
+  console.log(sku+' post-submit validation: '+JSON.stringify(errors));
+  const done=await visible(page,f=>f.getByRole('button',{name:/^Done$/i}));if(done&&trustedProvider(page.url())){await done.click({timeout:5000});console.log(sku+' confirmation Done clicked');}
   stage='verified settlement';let order;for(let i=0;i<15;i++){const x=await call('order?id='+r.data.id,undefined,cookie);order=x.data.order;if(order?.payment_state==='paid'&&order?.fulfillment_state==='fulfilled')break;await new Promise(r=>setTimeout(r,2000))}
-  assert.equal(order?.payment_state,'paid');assert.equal(order?.fulfillment_state,'fulfilled');assert.equal(order?.amount_cents,amount);
+  console.log(sku+' observed order state: '+order?.payment_state+'/'+order?.fulfillment_state);assert.equal(order?.payment_state,'paid');assert.equal(order?.fulfillment_state,'fulfilled');assert.equal(order?.amount_cents,amount);
   const recovered=await call('order-recover',{code});assert.equal(recovered.data.order?.fulfillment_state,'fulfilled');
   console.log(sku+' REAL SANDBOX settlement: '+order.payment_state+'/'+order.fulfillment_state+'; private recovery verified');
   return true;
- }catch(e){console.log(sku+' failed at '+stage+': '+(e.code==='ERR_ASSERTION'?String(e.message).split('\n')[0]:e.name));if(page)await safeDiagnostic(page);return false;}finally{await context?.close().catch(()=>{})}
+ }catch(e){console.log(sku+' failed at '+stage+': '+(e.code==='ERR_ASSERTION'?String(e.message).split('\n')[0]:e.name));if(page){console.log(sku+' final origin: '+new URL(page.url()).origin);await safeDiagnostic(page);}return false;}finally{await context?.close().catch(()=>{})}
 }
 try{
  const results=await Promise.all([pay('GIFT01',friend.cookie,{door:1,body:'QA paid gift',sender:'QA'},199),pay('CAL01',owner.cookie,{},699),pay('BOOK01',owner.cookie,{},499)]);
