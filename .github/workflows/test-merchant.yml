@@ -16,4 +16,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --test tests/turnstile.test.mjs
+      - run: node --check 'functions/api/[[path]].js'
       - run: node scripts/test-merchant-check.mjs

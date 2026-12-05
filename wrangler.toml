@@ -21,6 +21,7 @@ migrations_dir = "migrations"
 
 # Temporary payment acceptance environment. Never bind the production D1 here.
 [env.preview.vars]
+TURNSTILE_TEST_MODE = "true"
 APP_ENV = "test"
 PAYMENTS_ENABLED = "false"
 WAFFO_LIVE_ACCEPTED = "false"

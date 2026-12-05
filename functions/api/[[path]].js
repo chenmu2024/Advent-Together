@@ -3,7 +3,7 @@ import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calenda
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {operations,recordMetric} from '../../shared/operations.mjs';
-import {verifyTurnstile} from '../../shared/turnstile.mjs';
+import {verifyTurnstile,isolatedTurnstile,testTurnstileSite} from '../../shared/turnstile.mjs';
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -33,7 +33,7 @@ function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
  if(u.origin!==TEST_ORIGIN||env.APP_ENV!=='test'||!await testDbVerified(db))return err('Isolated test database or hostname not verified',503);
- if(path==='config'&&method==='GET')return ok({testEnvironmentVerified:true,turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
+ if(path==='config'&&method==='GET'){const testing=await isolatedTurnstile(env,request);return ok({testEnvironmentVerified:true,turnstileTestMode:testing,turnstileSiteKey:testing?testTurnstileSite:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:testing||!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:env.ALLOW_UNPROTECTED_DEV==='true'});}
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
  if(path.startsWith('ops/')){try{return await operations({db,env,request,path})}catch{return err('Operations unavailable',503)}}
  if(!db)return err('Calendar service has not been configured.',503);
