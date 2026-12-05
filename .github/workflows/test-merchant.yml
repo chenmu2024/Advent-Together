@@ -17,6 +17,6 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/abuse-protection.test.mjs
-      - run: node --test tests/qa-refund.test.mjs
+      - run: node --test tests/qa-refund.test.mjs tests/commerce.test.mjs tests/waffo-edge.test.mjs
       - run: node --check 'functions/api/[[path]].js'
       - run: node scripts/test-merchant-check.mjs
