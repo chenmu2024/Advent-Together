@@ -50,8 +50,15 @@ try{
  const id=path.split('/').at(-1);
  const locked=await owner.request.get(origin+'/api/calendar/'+id+'/open?door=1');assert.equal(locked.status(),403);
  const forbidden=await guest.request.get(origin+'/api/calendar/'+id+'/open?door=0');assert.equal(forbidden.status(),403);
+ // Local emulator only: concurrent reads and a single-slot write contention test.
+ const call=async(path,body)=>fetch(origin+'/api/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const testCal=await call('create',{name:'Local capacity test',timezone:'UTC',mode:'custom',start:new Date().toISOString().slice(0,10),days:2,theme:'classic',relationship:'friends',multi:false,turnstileToken:'dev'});assert.equal(testCal.status,201);const testId=(await testCal.json()).id;
+ const started=Date.now(),reads=await Promise.all(Array.from({length:60},()=>fetch(origin+'/api/calendar/'+testId)));assert.ok(reads.every(x=>x.status===200));console.log('60 concurrent local calendar reads completed in '+(Date.now()-started)+' ms');
+ const writes=await Promise.all(Array.from({length:12},(_,i)=>call('calendar/'+testId+'/message',{door:0,body:'Local test '+i,turnstileToken:'dev'})));assert.equal(writes.filter(x=>x.status===201).length,1);assert.equal(writes.filter(x=>x.status===409).length,11);console.log('12 concurrent local writes: exactly one delivery, 11 conflicts');
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();
- assert.equal(await g.locator('.calendar-board.village').count(),1);
+ await g.locator('.calendar-board.village').waitFor();assert.equal(await g.locator('.calendar-board.village').count(),1);
+ await g.goto(origin+'/christmas-messages-for-friends/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Tone').selectOption('funny');await g.getByLabel('Recipient (optional)').fill('Casey');await g.getByRole('button',{name:'Generate a wish'}).click();assert.match(await g.getByLabel('Editable wish').inputValue(),/^Casey,/);
+ await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();
  fs.mkdirSync('test-artifacts',{recursive:true});
  await p.screenshot({path:'test-artifacts/owner-desktop.png',fullPage:true});
  await g.screenshot({path:'test-artifacts/demo-mobile.png',fullPage:true});

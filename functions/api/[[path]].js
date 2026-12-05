@@ -42,6 +42,7 @@ export async function onRequest({request,env,params}){
  if(method==='POST'){
   if(request.headers.get('Origin')!==u.origin)return err('Invalid origin',403);
   if(!request.headers.get('Content-Type')?.startsWith('application/json'))return err('JSON required',415);
+  const declared=Number(request.headers.get('Content-Length')||0);if(declared>12000)return err('Request too large',413);
   const raw=await request.text();if(raw.length>12000)return err('Request too large',413);
   try{b=JSON.parse(raw)}catch{return err('Invalid JSON')}
   if(!b||typeof b!=='object'||Array.isArray(b))return err('Invalid request');
@@ -132,11 +133,12 @@ export async function onRequest({request,env,params}){
   const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok({messages:rows.results});
  }
  if(method==='POST'&&action==='message'){
+  if(env.PAUSE_NEW_MESSAGES==='true')return err('New wishes are temporarily paused. Please keep your draft and retry later.',503);
   if(owner)return err('Use the friend invitation with a separate guest identity to send wishes.',403);
   {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'message-ip',60)))return err('Too many requests',429);
   const door=typeof b.door==='number'?b.door:NaN,body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
-  if(!Number.isInteger(door)||door<0||door>=c.days||!body)return err('Choose a door and write a message');
+  if(typeof b.body!=='string'||b.body.trim().length>500||!Number.isInteger(door)||door<0||door>=c.days||!body)return err('Choose a door and write a message');
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   if(!(await rate(db,guest,'message',40)))return err('Too many messages',429);
   const mid=token(),paper=['ivory','rose','blue','green'].includes(b.paper)?b.paper:'ivory',sticker=['star','heart','snow','tree'].includes(b.sticker)?b.sticker:'star';

@@ -11,7 +11,7 @@ export function checkoutParams({order,productId,origin}){
 export function paymentConfig(env,mode='test',{settlement=false}={}){
  const test=mode==='test';if(!test&&mode!=='prod')return null;
  if(test?env.APP_ENV!=='test':env.APP_ENV!=='prod')return null;
- if(!settlement&&(test?env.WAFFO_SANDBOX_ENABLED!=='true':env.PAYMENTS_ENABLED!=='true'||env.WAFFO_LIVE_ACCEPTED!=='true'||typeof env.OPS_SECRET!=='string'||env.OPS_SECRET.length<32||!env.SUPPORT_EMAIL))return null;
+ if(!settlement&&(test?env.WAFFO_SANDBOX_ENABLED!=='true':env.PAYMENTS_ENABLED!=='true'||env.WAFFO_LIVE_ACCEPTED!=='true'||typeof env.OPS_SECRET!=='string'||env.OPS_SECRET.length<32||!env.SUPPORT_EMAIL||env.CALENDAR_EXTRAS_ENABLED!=='true'))return null;
  const prefix=test?'WAFFO_TEST_':'WAFFO_';const merchantId=env[prefix+'MERCHANT_ID'],privateKey=env[prefix+'PRIVATE_KEY'],storeId=env[prefix+'STORE_ID'];let mapping;try{mapping=JSON.parse(env[prefix+'PRODUCTS']||'null')}catch{return null}if(!merchantId||!privateKey||!storeId||!mapping||typeof mapping!=='object'||Array.isArray(mapping))return null;
  if(!settlement&&!test&&products.filter(p=>!p.disabled).some(p=>!/^PROD_[A-Za-z0-9]+$/.test(mapping[p.sku]||'')))return null;
  return {merchantId,privateKey,storeId,mapping,mode};
