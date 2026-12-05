@@ -8,7 +8,7 @@ export function addDays(date,n){ const d=new Date(date+'T00:00:00Z'); if(!Number
 export function duration(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000)+1}
 export function datesFor(mode,today,start,days){
  const y=Number(today.slice(0,4)); const christmas=y+'-12-24';
- if(mode==='classic')return {start:y+'-12-01',days:24};
+ if(mode==='classic')return {start:(today>christmas?y+1:y)+'-12-01',days:24};
  if(mode==='today'){const end=today>christmas?(y+1)+'-12-24':christmas;const n=duration(today,end);if(n<1||n>31)throw Error('Choose a custom calendar outside the Christmas season');return {start:today,days:n}}
  if(mode==='newyear'){const end=(y+1)+'-01-01';const first=today>y+'-12-24'?today:y+'-12-25';return {start:first,days:duration(first,end)}}
  if(!['7','12','custom'].includes(mode))throw Error('Unknown calendar mode');
