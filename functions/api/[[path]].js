@@ -1,6 +1,7 @@
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
+import {operations,recordMetric} from '../../shared/operations.mjs';
 import {verifyTurnstile} from '../../shared/turnstile.mjs';
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -30,8 +31,9 @@ async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SE
 function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
- if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
+ if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
+ if(path.startsWith('ops/')){try{return await operations({db,env,request,path})}catch{return err('Operations unavailable',503)}}
  if(!db)return err('Calendar service has not been configured.',503);
  if(/^webhooks\/waffo\/(test|prod)$/.test(path)&&method==='POST'){try{return await handlePaymentWebhook({db,env,request,mode:path.split('/').at(-1)})}catch{return err('Webhook processing unavailable',503)}}
  try{
@@ -43,6 +45,11 @@ export async function onRequest({request,env,params}){
   const raw=await request.text();if(raw.length>12000)return err('Request too large',413);
   try{b=JSON.parse(raw)}catch{return err('Invalid JSON')}
   if(!b||typeof b!=='object'||Array.isArray(b))return err('Invalid request');
+ }
+ if(path==='metric'&&method==='POST'){
+  if(env.METRICS_ENABLED!=='true')return ok({recorded:false});
+  const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'metrics',30)))return ok({recorded:false});
+  try{return ok({recorded:await recordMetric(db,env,b,hash)})}catch{return ok({recorded:false})}
  }
  if(path==='recover'&&method==='POST'){
   {const failure=await challenge(env,b,request);if(failure)return failure;}
@@ -93,8 +100,9 @@ export async function onRequest({request,env,params}){
  const owner=guest===c.owner_id;
  if(method==='GET'&&!action){
   const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL GROUP BY door',id).all();
-  const owned=owner?Array.from(await ownedSkus(db,id)):[];
-  return ok({calendar:publicCalendar(c),owner,owned,counts:count.results,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
+  const owned=Array.from(await ownedSkus(db,id)).filter(s=>!s.startsWith('GIFT'));
+  const visibleOwned=owner?owned:owned.filter(s=>s.startsWith('CAL')||s==='PASS01');
+  return ok({calendar:publicCalendar(c),owner,owned:visibleOwned,counts:count.results,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
  }
  if(method==='GET'&&action==='own-messages'){
   if(!guest)return ok({messages:[]});

@@ -1,0 +1,37 @@
+const st=(db,s,...a)=>db.prepare(s).bind(...a);
+async function authorized(request,env){
+ if(typeof env.OPS_SECRET!=='string'||env.OPS_SECRET.length<32)return false;
+ const value=request.headers.get('Authorization')||'';if(!value.startsWith('Bearer '))return false;
+ const enc=new TextEncoder(),digest=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(t)));
+ const [a,b]=await Promise.all([digest(value.slice(7)),digest(env.OPS_SECRET)]);let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];return diff===0;
+}
+const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex'}});
+export async function operations({db,env,request,path}){
+ if(!await authorized(request,env))return response({error:'Not found'},404);
+ if(!db)return response({error:'Database unavailable'},503);
+ const at=Date.now(),day=86400000;
+ if(path==='ops/status'&&request.method==='GET'){
+  const totals=await st(db,"SELECT COUNT(*) AS orders,COALESCE(SUM(CASE WHEN payment_state='paid' AND fulfillment_state='fulfilled' THEN amount_cents ELSE 0 END),0) AS fulfilled_subtotal_cents,SUM(CASE WHEN payment_state='paid' AND fulfillment_state!='fulfilled' THEN 1 ELSE 0 END) AS unfulfilled,SUM(CASE WHEN payment_state='refund_review' OR fulfillment_state='refund_required' THEN 1 ELSE 0 END) AS refunds_review,SUM(CASE WHEN payment_state='pending' AND created_at<? AND provider_session IS NOT NULL THEN 1 ELSE 0 END) AS stale_checkouts FROM orders",at-3600000).first();
+  const stats=await st(db,"SELECT (SELECT COUNT(*) FROM calendars WHERE created_at>=?) AS calendars_24h,(SELECT COUNT(*) FROM messages WHERE created_at>=?) AS messages_24h,(SELECT COUNT(*) FROM reports WHERE state='open') AS open_reports",at-day,at-day).first();
+  const blocked=Number(totals.unfulfilled||0)+Number(totals.refunds_review||0);
+  return response({ok:true,needsReview:blocked>0||Number(totals.stale_checkouts||0)>0||Number(stats.open_reports||0)>0,orders:totals,activity:stats});
+ }
+ if(path==='ops/cleanup'&&request.method==='POST'){
+  // Bounded batches; never delete accounting records, paid balances, or unresolved order targets.
+  const batch=await db.batch([
+    st(db,"DELETE FROM sessions WHERE hash IN (SELECT hash FROM sessions WHERE expires_at<=? LIMIT 250)",at),
+    st(db,"DELETE FROM rate_limits WHERE (subject,bucket,action) IN (SELECT subject,bucket,action FROM rate_limits WHERE bucket<? LIMIT 250)",Math.floor((at-day*7)/3600000)),
+    st(db,"UPDATE messages SET body='[expired]',sender_name='[expired]',deleted_at=? WHERE id IN (SELECT m.id FROM messages m JOIN calendars c ON c.id=m.calendar_id WHERE c.expires_at<=? AND m.deleted_at IS NULL LIMIT 250)",at,at),
+    st(db,"UPDATE orders SET target_json='{}' WHERE id IN (SELECT o.id FROM orders o JOIN calendars c ON c.id=o.calendar_id WHERE (c.expires_at<=? OR c.deleted_at IS NOT NULL) AND o.target_json!='{}' AND (o.fulfillment_state='fulfilled' OR o.payment_state='refunded') LIMIT 250)",at)
+  ]);
+  if(env.METRICS_ENABLED==='true')await st(db,'DELETE FROM metric_events WHERE day<?',new Date(at-90*day).toISOString().slice(0,10)).run();
+  return response({ok:true,changes:batch.map(x=>Number(x?.meta?.changes||0))});
+ }
+ return response({error:'Not found'},404);
+}
+export const metricTypes=new Set(['share_clicked','invite_visited','gift_previewed','referred_calendar_created','door_opened']);
+export async function recordMetric(db,env,b,hash){
+ if(env.METRICS_ENABLED!=='true'||!metricTypes.has(b.event)||typeof b.key!=='string'||!/^[a-f0-9]{48}$/.test(b.key))return false;
+ const day=new Date().toISOString().slice(0,10),source=['invite','direct','story','qr'].includes(b.source)?b.source:'direct';
+ await st(db,'INSERT OR IGNORE INTO metric_events(event_key,event_type,day,source) VALUES(?,?,?,?)',await hash(b.key+':'+day),b.event,day,source).run();return true;
+}

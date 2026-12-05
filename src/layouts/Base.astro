@@ -3,6 +3,8 @@ import '../styles/global.css';
 const {title,description,index=true}=Astro.props;
 const canonical=Astro.site?new URL(Astro.url.pathname,Astro.site).href:null;
 const allow=index && !!Astro.site && import.meta.env.PUBLIC_RELEASE_INDEX==='true';
+const socialImage=Astro.site?new URL('/social.svg',Astro.site).href:null;
+const structured=allow?{'@context':'https://schema.org','@type':'WebApplication',name:'Advent Together',applicationCategory:'LifestyleApplication',operatingSystem:'Any',description,url:canonical,offers:{'@type':'Offer',price:'0',priceCurrency:'USD',description:'Free core calendar creation and classic gifts; optional one-time digital products.'}}:null;
 ---
 <!doctype html>
 <html lang="en">
@@ -12,7 +14,7 @@ const allow=index && !!Astro.site && import.meta.env.PUBLIC_RELEASE_INDEX==='tru
 <meta name="robots" content={allow?'index,follow':'noindex,nofollow'}/>
 {canonical&&<link rel="canonical" href={canonical}/>}
 <meta property="og:title" content={title+' | Advent Together'}/><meta property="og:description" content={description}/>
-<meta property="og:type" content="website"/><meta name="theme-color" content="#153b35"/>
+{allow&&canonical&&<meta property="og:url" content={canonical}/>}<meta property="og:type" content="website"/>{allow&&socialImage&&<meta property="og:image" content={socialImage}/>}<meta name="twitter:card" content="summary_large_image"/><meta name="twitter:title" content={title+' | Advent Together'}/><meta name="twitter:description" content={description}/>{allow&&socialImage&&<meta name="twitter:image" content={socialImage}/>} {structured&&<script type="application/ld+json" set:html={JSON.stringify(structured).replace(/</g,'\\u003c')}/>}<meta name="theme-color" content="#153b35"/>
 <link rel="icon" type="image/svg+xml" href="/mark.svg"/>
 </head>
 <body>
