@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {TEST_ORIGIN} from '../shared/test-environment.mjs';
 const {chromium}=await import(pathToFileURL(process.env.QA_PLAYWRIGHT+'/node_modules/playwright/index.mjs').href);
-const trustedProvider=url=>{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&(u.hostname==='waffo.ai'||u.hostname.endsWith('.waffo.ai'))};
+const trustedProvider=url=>{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&u.origin==='https://cashier-sandbox.waffo.com'};
 const random=()=>randomBytes(24).toString('hex');
 async function call(path,body,cookie){
  const r=await fetch(TEST_ORIGIN+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{...(cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{Origin:TEST_ORIGIN,'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual',signal:AbortSignal.timeout(25000)});
@@ -33,10 +33,10 @@ async function pay(sku,cookie,extra,amount){
   stage='test card';
   console.log(sku+' payment page origin: '+new URL(page.url()).origin);
   assert.ok(trustedProvider(page.url()),'Unrecognized payment page host; no payment submitted');
-  const quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),7000);
+  let quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),4000);if(!quick){const toggle=await visible(page,f=>f.getByRole('button',{name:/expand quick fill/i}));if(toggle)await toggle.click();quick=await waitFor(page,f=>f.getByRole('button',{name:/^success$/i}),7000);}
   assert.ok(quick,'Official sandbox Quick Fill Success required; no payment submitted');
   assert.ok(trustedProvider(page.url()),'Unrecognized payment page');
-  await quick.click({timeout:5000});console.log(sku+' used sandbox quick fill');
+  await quick.click({timeout:5000});const filled=await visible(page,f=>f.locator('input[name="payMethodProperties.card.pan"]'));assert.ok(filled&&((await filled.inputValue()).replace(/\D/g,'').length>=12),'Sandbox quick fill did not populate test card');console.log(sku+' used sandbox quick fill');
   for(const f of page.frames()){
    for(const [selector,value] of [['input[type=email],input[autocomplete=email]','qa@example.com'],['input[autocomplete=cc-name],input[autocomplete=name]','QA Test'],['input[autocomplete=postal-code],input[name*="postal" i],input[name*="zip" i]','10001']]){
     const loc=f.locator(selector);for(let i=0;i<await loc.count();i++){const x=loc.nth(i);if(await x.isVisible()&&!(await x.inputValue()))await x.fill(value).catch(()=>{});}
