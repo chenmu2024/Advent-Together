@@ -57,9 +57,14 @@ export async function failedDeliveries(env,mode='test'){
 
 // Read-only production catalog audit, independent of checkout enablement and SKU mapping.
 export async function auditMerchantCatalog(env){
- if(env.APP_ENV!=='prod'||env.WAFFO_STORE_ID!==APPROVED_STORE||!env.WAFFO_MERCHANT_ID||!env.WAFFO_PRIVATE_KEY)throw Error('Merchant configuration incomplete');
- const client=new WaffoPancake({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY});
- const result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}});
- if(result.errors?.length)throw Error('Provider catalog query failed');
- return matchMerchantCatalog(result.data?.store);
+ const fail=reason=>({ok:false,reason,matched:[],issues:[],mapping:null});
+ if(env.APP_ENV!=='prod')return fail('APP_ENV_NOT_PROD');
+ if(env.WAFFO_STORE_ID!==APPROVED_STORE)return fail('WAFFO_STORE_ID_MISSING_OR_MISMATCH');
+ if(!/^MER_[A-Za-z0-9]+$/.test(env.WAFFO_MERCHANT_ID||''))return fail('WAFFO_MERCHANT_ID_MISSING_OR_INVALID');
+ if(typeof env.WAFFO_PRIVATE_KEY!=='string'||!env.WAFFO_PRIVATE_KEY.trim())return fail('WAFFO_PRIVATE_KEY_MISSING');
+ let client;try{client=new WaffoPancake({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
+ let result;try{result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}})}catch{return fail('PROVIDER_REQUEST_FAILED')}
+ if(result.errors?.length)return fail('PROVIDER_GRAPHQL_REJECTED');
+ if(result.data?.store?.id!==APPROVED_STORE)return fail('PROVIDER_STORE_NOT_FOUND');
+ try{return matchMerchantCatalog(result.data.store)}catch{return fail('PROVIDER_CATALOG_FORMAT_INVALID')}
 }
