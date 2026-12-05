@@ -30,21 +30,22 @@ async function pay(sku,cookie,extra,amount,scenario='success'){
   stage='customer details';const email=await waitFor(page,f=>f.locator('input[type=email],input[autocomplete=email]'),5000);
   if(email){await email.fill('qa+'+sku.toLowerCase()+'@example.com');const next=await waitFor(page,f=>f.getByRole('button',{name:/^continue$/i}),5000);assert.ok(next,'Customer details continue not found');await next.click({timeout:7000});}
   stage='cashier navigation';await page.waitForURL('https://cashier-sandbox.waffo.com/**',{timeout:25000});assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
-  if(scenario==='cancel'){const back=await waitFor(page,f=>f.getByRole('button',{name:/^Back to Merchant$/i}),10000);assert.ok(back,'Cancel/back control missing');await back.click({timeout:8000});await new Promise(r=>setTimeout(r,1500));const current=await call('order?id='+r.data.id,undefined,cookie);assert.equal(current.data.order.payment_state,'pending');assert.equal(current.data.order.fulfillment_state,'pending');console.log('CANCEL: Back to Merchant clicked; no charge/no fulfillment; origin='+new URL(page.url()).origin);return {ok:true};}
+  if(scenario==='cancel'){const back=await waitFor(page,f=>f.getByRole('button',{name:/^Back to Merchant$/i}),10000);assert.ok(back,'Cancel/back control missing');await back.click({timeout:8000});const confirm=await waitFor(page,f=>f.getByRole('button',{name:/^(confirm|leave|return to merchant|cancel payment|yes,? leave)$/i}),3000);if(confirm&&trustedProvider(page.url()))await confirm.click({timeout:5000});await new Promise(r=>setTimeout(r,1500));const current=await call('order?id='+r.data.id,undefined,cookie);assert.equal(current.data.order.payment_state,'pending');assert.equal(current.data.order.fulfillment_state,'pending');console.log('CANCEL: Back to Merchant clicked; no charge/no fulfillment; origin='+new URL(page.url()).origin);return {ok:true};}
   stage='card selection';
   const cardForm=f=>f.locator('input[name="payMethodProperties.card.pan"]');
   assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
-  let pan=await waitFor(page,cardForm,4000);
-  if(!pan){
-   const card=await waitFor(page,f=>f.getByRole('button',{name:/^Credit\s*\/\s*Debit Card$/i}),10000);
+  let pan;
+  for(let attempt=0;attempt<5;attempt++){
+   assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
+   pan=await waitFor(page,cardForm,2000);if(pan)break;
+   const card=await waitFor(page,f=>f.getByRole('button',{name:'Credit/Debit Card',exact:true}),5000);
    assert.ok(card,'Credit/Debit Card button missing');
-   await card.scrollIntoViewIfNeeded();await card.focus();await card.press('Enter',{timeout:7000});
-   pan=await waitFor(page,cardForm,7000);
-   if(!pan){await card.focus();await card.press('Enter');pan=await waitFor(page,cardForm,7000);}
+   // Use the exact semantic DOM button, avoiding moving wallet overlays.
+   await card.evaluate(el=>{if(el.textContent.replace(/\s+/g,'').trim()!=='Credit/DebitCard')throw Error('Unexpected card selector');el.click()}).catch(()=>{});
+   pan=await waitFor(page,cardForm,3500);if(pan)break;
   }
-  stage='test card';
-  assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
-  assert.ok(pan,'Sandbox card form absent');
+  stage='test card';assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
+  assert.ok(pan,'Sandbox card form absent after five attempts');
   console.log(sku+' payment page origin: '+new URL(page.url()).origin);
   // Published sandbox-only Visa success test card. Never enter this outside exact sandbox origin.
   await pan.fill(scenario==='decline'?'4576750000000220':'4576750000000110');
@@ -64,7 +65,12 @@ async function pay(sku,cookie,extra,amount,scenario='success'){
   const errors=await page.locator('[role="alert"],[aria-invalid="true"],[data-error]').evaluateAll(els=>els.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,name:e.getAttribute('name'),invalid:e.getAttribute('aria-invalid'),message:e.tagName==='INPUT'?null:e.textContent.trim().slice(0,120)}))).catch(()=>[]);
   console.log(sku+' post-submit validation: '+JSON.stringify(errors));
   const done=await visible(page,f=>f.getByRole('button',{name:/^Done$/i}));if(done&&trustedProvider(page.url())){await done.click({timeout:5000});console.log(sku+' confirmation Done clicked');}
-  stage='verified settlement';if(scenario==='decline'){const refused=await waitFor(page,f=>f.getByText(/card (?:was |is )?declined|payment (?:was |has )?(?:declined|failed)|declined by|insufficient funds|transaction declined/i),20000);const current=await call('order?id='+r.data.id,undefined,cookie);assert.equal(current.data.order.payment_state,'pending');assert.equal(current.data.order.fulfillment_state,'pending');console.log('DECLINE: '+(refused?'provider rejection displayed':'provider rejection not positively identified')+'; no charge/no fulfillment');assert.ok(refused,'Provider decline not confirmed');return {ok:true};}let order;for(let i=0;i<15;i++){const x=await call('order?id='+r.data.id,undefined,cookie);order=x.data.order;if(order?.payment_state==='paid'&&order?.fulfillment_state==='fulfilled')break;await new Promise(r=>setTimeout(r,2000))}
+  stage='verified settlement';if(scenario==='decline'){
+   const refused=await waitFor(page,f=>f.getByText(/card (?:was |is )?declined|payment (?:was |has )?(?:declined|failed)|declined by|insufficient funds|transaction declined|payment unsuccessful|do not honor|payment error|payment was not successful|try another (?:card|payment method)/i),10000);
+   let providerDeclined=false;
+   if(!refused){try{const q=await customer(token,'graphql',{query:'query($ref: String!) { payments(filter: { orderMerchantExternalId: { eq: $ref } }) { status orderMerchantExternalId } }',variables:{ref:r.data.id}});const states=q?.payments?.filter(p=>p.orderMerchantExternalId===r.data.id).map(p=>p.status)||[];console.log('DECLINE provider payment statuses: '+states.join(','));providerDeclined=states.some(x=>/^(failed|declined|rejected)$/i.test(x))&&!states.includes('succeeded');}catch{}}
+   const current=await call('order?id='+r.data.id,undefined,cookie);assert.equal(current.data.order.payment_state,'pending');assert.equal(current.data.order.fulfillment_state,'pending');console.log('DECLINE: '+(refused||providerDeclined?'provider rejection confirmed':'provider rejection not positively identified')+'; no charge/no fulfillment');assert.ok(refused||providerDeclined,'Provider decline not confirmed');return {ok:true};
+  }let order;for(let i=0;i<15;i++){const x=await call('order?id='+r.data.id,undefined,cookie);order=x.data.order;if(order?.payment_state==='paid'&&order?.fulfillment_state==='fulfilled')break;await new Promise(r=>setTimeout(r,2000))}
   console.log(sku+' observed order state: '+order?.payment_state+'/'+order?.fulfillment_state);assert.equal(order?.payment_state,'paid');assert.equal(order?.fulfillment_state,'fulfilled');assert.equal(order?.amount_cents,amount);
   const recovered=await call('order-recover',{code});assert.equal(recovered.data.order?.fulfillment_state,'fulfilled');
   console.log(sku+' REAL SANDBOX settlement: '+order.payment_state+'/'+order.fulfillment_state+'; private recovery verified');
