@@ -20,6 +20,10 @@ export const termsSections=[
     "If you violate these terms, including through harassment, impersonation, unauthorized collection of personal information or unlawful content, we may remove offending content, restrict features, suspend or terminate access, or take other proportionate measures to protect users and the service. Where required or appropriate under applicable law, serious unlawful activity may be reported to the relevant authorities. We will provide notice of significant enforcement actions where reasonably practicable, but may act immediately without advance notice when necessary for safety, security, legal compliance or preventing further harm. You may contact support to request review. Any applicable consumer and refund rights remain unaffected."
   ],
   [
+    "Privacy and third-party sharing",
+    "Our Privacy Policy explains the information we handle and how we share it with infrastructure, security and payment service providers, including Cloudflare and Waffo Pancake. Please read the Privacy Policy for details."
+  ],
+  [
     "Questions and contact",
     "For questions about these terms or to request review of a restriction, contact contact@adventcalendarforfriends.online. Do not send private recovery codes or sensitive messages."
   ]

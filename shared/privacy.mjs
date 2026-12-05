@@ -1,0 +1,38 @@
+export const privacySections=[
+  [
+    "Privacy Policy — information we handle",
+    "Advent Calendar for Friends processes information needed to operate shared holiday calendars: nicknames, calendar settings, chosen dates, wishes and messages, guest identifiers, session information, recovery-code hashes, content reports and support correspondence. Network information, including IP addresses or derived identifiers, may be processed for security and rate limiting. Optional usage measurements, when enabled, use limited event information rather than message text. Please avoid including sensitive personal information in your calendar or messages."
+  ],
+  [
+    "How we use information",
+    "We use information to create and manage calendars, deliver wishes on the selected date, authenticate visitors, restore access, prevent abuse, respond to support requests and administer optional purchases. Public invitation links expose limited calendar information and progress to people who possess the link. Unlocked private message content is available to the authorized calendar owner. A guest may access their own submitted messages. Share invitation links only with people you trust."
+  ],
+  [
+    "Third-Party Sharing",
+    "We do not sell personal information or share it for third-party advertising or cross-context behavioral advertising. We disclose information to the following third-party services as reasonably necessary to provide, secure and administer the service. These disclosures are limited to the relevant purpose; third parties may process information under their own applicable privacy policies and legal obligations."
+  ],
+  [
+    "Cloudflare — hosting, storage and security",
+    "Cloudflare provides website hosting, content delivery, server-side processing, D1 database storage and Turnstile anti-bot verification. Cloudflare may process network information, browser or device signals, challenge tokens and information transmitted to or stored by the service, including calendar data, to deliver and secure the website. Turnstile may process information to distinguish genuine visitors from automated abuse."
+  ],
+  [
+    "Waffo Pancake — payment and order processing",
+    "When optional digital purchases are enabled and you choose to check out, our payment partner Waffo Pancake (Merchant of Record) receives information needed to create and administer the purchase, such as an internal buyer identifier, product identifier, order identifier, currency, amount and transaction-related metadata. Waffo and its payment service providers may collect payment details, billing information, contact information and fraud-prevention signals directly through their hosted checkout. We receive relevant order, payment, fulfillment and refund information to deliver digital goods, provide support, reconcile transactions and satisfy applicable obligations. Card details are entered on the hosted payment page, not collected by our website. We do not send private calendar wishes or recovery codes to Waffo. Live purchases remain unavailable until merchant approval and payment verification are complete."
+  ],
+  [
+    "Other recipients and user-directed sharing",
+    "If you choose to share a link through a third-party social or messaging platform, that platform may process the shared link and related information according to its own policy. We may disclose relevant information to competent authorities or other authorized recipients when legally required, or when reasonably necessary to investigate fraud, protect users, enforce our terms or establish or defend legal claims, subject to applicable law. Our support email may be handled by email infrastructure providers to deliver and respond to your correspondence."
+  ],
+  [
+    "International processing",
+    "Our infrastructure and payment service providers may operate in countries other than your country of residence. Information may therefore be transferred to and processed in other jurisdictions. Where applicable, we use legally required safeguards for such transfers and disclose information only as necessary for the purposes described here."
+  ],
+  [
+    "Retention and deletion",
+    "Calendar access expires after twelve months. Owners can delete calendars and authorized users can use the available message-management controls. Expired content is subject to cleanup; financial, transaction, security and legally required records may be kept separately for legitimate purposes or applicable retention obligations. Export important memories before expiration. To request access, correction, deletion or exercise other applicable privacy rights, contact us. We may need to verify your identity or authority before acting on a request."
+  ],
+  [
+    "Privacy questions and contact",
+    "Contact contact@adventcalendarforfriends.online for privacy questions or requests. Do not email your private recovery code or payment card information. We will update this policy when relevant data practices or service providers change."
+  ]
+];
