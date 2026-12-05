@@ -76,3 +76,6 @@ Compact copyable invitation codes now encode all 192 bits of the original 48-hex
 
 ### Operational safeguards and order history
 Disabled optional metrics return without a D1 rate-limit write, while origin and JSON checks still apply. Order history links to the authorized verified receipt with product name and date. Pending gift selection warns before leaving the checkout view, which is not cancellation. Upgrade receipts describe upgrades rather than gifts. Compact invitation codes are exercised in both local browser flows. A local emergency-stop regression confirms that pausing new orders does not create an order or call a provider, and does not disable already verified settlement and refund. No actual production pause or rollback was performed.
+
+### Gift experience V2 — core
+Twelve paid gifts retain the same SKU, price and provider mapping; four descriptive tiers, original vector framing, distinct wrapping palette/symbol, synthesized note sequence, replayable touch/keyboard interactions, signature two-act presentation, and an explicit selected-product total are implemented. No new API, uploaded media or payment event is required. Fixed the compact join browser test to await hydration before submitting. No real checkout created by tests.
