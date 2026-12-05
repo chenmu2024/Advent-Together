@@ -1,3 +1,4 @@
+import {reactionSchema} from './gift-reactions.mjs';
 import {auditMerchantCatalog} from './waffo.mjs';
 import {auditLiveReadiness} from './live-readiness.mjs';
 import {reconcileFailedDeliveries} from './commerce.mjs';
@@ -48,6 +49,7 @@ export async function operations({db,env,request,path}){
     st(db,"UPDATE messages SET body='[expired]',sender_name='[expired]',deleted_at=? WHERE id IN (SELECT m.id FROM messages m JOIN calendars c ON c.id=m.calendar_id WHERE c.expires_at<=? AND m.deleted_at IS NULL LIMIT 250)",at,at),
     st(db,"UPDATE orders SET target_json='{}' WHERE id IN (SELECT o.id FROM orders o JOIN calendars c ON c.id=o.calendar_id WHERE (c.expires_at<=? OR c.deleted_at IS NOT NULL) AND o.target_json!='{}' AND (o.fulfillment_state='fulfilled' OR o.payment_state='refunded') LIMIT 250)",at)
   ]);
+  if(await reactionSchema(db))await st(db,'DELETE FROM gift_reactions WHERE message_id IN (SELECT r.message_id FROM gift_reactions r JOIN messages m ON m.id=r.message_id JOIN calendars c ON c.id=m.calendar_id WHERE m.deleted_at IS NOT NULL OR c.deleted_at IS NOT NULL OR c.expires_at<=? LIMIT 250)',at).run();
   if(env.METRICS_ENABLED==='true')await st(db,'DELETE FROM metric_events WHERE day<?',new Date(at-90*day).toISOString().slice(0,10)).run();
   return response({ok:true,changes:batch.map(x=>Number(x?.meta?.changes||0))});
  }

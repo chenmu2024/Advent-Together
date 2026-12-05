@@ -82,3 +82,6 @@ Twelve paid gifts retain the same SKU, price and provider mapping; four descript
 
 ### Gift V2 — private gift collection
 Owner-only collection uses current paid/refund-review fulfilled orders, unrevoked matching entitlements, visible messages and date unlocks. Owner-only door colors never reveal locked SKU information. Guest responses contain no collection data. Gift cards exclude private notes, names and invitation codes; Signature exports use HD. No schema change required for collection.
+
+### Gift V2 — optional private thanks
+Migration 0005 creates a single constrained reaction per message. Only the calendar owner may react to an unlocked visible note; only its original sender sees the response on their own note list. Without the table, existing checkout, gift opening and free wishes remain compatible. Apply and verify the migration on the existing production D1 before claiming reactions are live. No new database or service.

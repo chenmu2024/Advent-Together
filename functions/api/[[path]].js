@@ -3,6 +3,8 @@ import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calenda
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {RESERVATION_MS,datedQuotaSQL,datedQuotaArgs} from '../../shared/gift-quota.mjs';
+import {reactionSchema,decorateReactions} from '../../shared/gift-reactions.mjs';
+import {giftReactions} from '../../shared/gift-experience.mjs';
 import {readCollection,giftDoorStyles} from '../../shared/gift-collection.mjs';
 import {operations,recordMetric} from '../../shared/operations.mjs';
 const MAX_JSON_BYTES=12000;
@@ -135,14 +137,24 @@ export async function onRequest({request,env,params}){
   if(!owner)return err('Only the calendar owner can view collected gifts',403);
   return ok({gifts:await readCollection(db,c)});
  }
+ if(method==='POST'&&action==='reaction'){
+  if(!owner)return err('Only the recipient can thank a sender',403);
+  if(!validId(b.message)||typeof b.reaction!=='string'||!Object.hasOwn(giftReactions,b.reaction))return err('Choose a thank-you reaction');
+  if(!await reactionSchema(db))return err('In-app thanks are not enabled yet',503);
+  if(!(await rate(db,guest,'gift-reaction',60)))return err('Too many requests',429);
+  const m=await stmt(db,'SELECT door FROM messages WHERE id=? AND calendar_id=? AND deleted_at IS NULL AND hidden=0',b.message,id).first();
+  if(!m||(m.door!==-1&&!isUnlocked(c,m.door)))return err('Message is not available',403);
+  const result=await stmt(db,"INSERT INTO gift_reactions(message_id,reaction,updated_at) SELECT id,?,? FROM messages WHERE id=? AND calendar_id=? AND hidden=0 AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM calendars WHERE id=? AND owner_id=? AND deleted_at IS NULL AND expires_at>?) ON CONFLICT(message_id) DO UPDATE SET reaction=excluded.reaction,updated_at=excluded.updated_at",b.reaction,now(),b.message,id,id,guest,now()).run();
+  return result.meta.changes?ok({reaction:b.reaction}):err('Message is not available',403);
+ }
  if(method==='GET'&&action==='own-messages'){
   if(!guest)return ok({messages:[]});
   const rows=await stmt(db,'SELECT id,door,sender_name,body,paper,sticker,wrapping FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL',id,guest).all();
-  return ok({messages:rows.results});
+  return ok(await decorateReactions(db,rows.results));
  }
  if(method==='GET'&&action==='bonus'){
   if(!owner)return err('Only the calendar owner can open gifts',403);
-  const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=-1 AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id).all();return ok({messages:rows.results});
+  const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=-1 AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id).all();return ok(await decorateReactions(db,rows.results));
  }
  if(method==='GET'&&action==='archive'){
   if(!owner)return err('Not authorized',403);
@@ -154,7 +166,7 @@ export async function onRequest({request,env,params}){
   const rawDoor=u.searchParams.get('door');const door=rawDoor===null?NaN:Number(rawDoor);
   if(!owner)return err('Only the calendar owner can open gifts',403);
   if(!isUnlocked(c,door))return err('This door is still locked',403);
-  const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok({messages:rows.results});
+  const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok(await decorateReactions(db,rows.results));
  }
  if(method==='POST'&&action==='message'){
   if(env.PAUSE_NEW_MESSAGES==='true')return err('New wishes are temporarily paused. Please keep your draft and retry later.',503);
