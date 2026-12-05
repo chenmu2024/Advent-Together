@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      SITE: https://advent-together-a75.pages.dev
+      SITE: https://adventcalendarforfriends.online
       OPS_SECRET: ${{ secrets.ADVENT_OPS_SECRET }}
     steps:
       - uses: actions/checkout@v4

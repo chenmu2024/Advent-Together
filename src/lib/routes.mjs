@@ -22,11 +22,11 @@ r('my-calendars','My Calendars','Find calendars you created on this device.','my
 r('join','Join a Calendar','Enter the invitation code shared by your friend.','join',{index:false}),
 r('recover','Recover My Access','Restore your calendar and purchase identity using your private recovery code.','recover',{index:false}),
 r('demo','Try an Advent Calendar Demo','Explore a fictional advent calendar and preview original gifts without creating an account or purchasing anything.','demo'),
-r('about','About Advent Together','An independent holiday calendar made for private moments with friends.','about'),
+r('about','About Advent Calendar for Friends','An independent holiday calendar made for private moments with friends.','about'),
 r('help','Help Center','Understand your invitation, recovery code, dates and optional purchases.','help'),
-r('contact','Contact and Support','Find help with calendar access, payments, safety and privacy.','contact',{index:false}),
-r('privacy','Privacy','Learn how calendar data and private messages are handled.','privacy',{index:false}),
-r('terms','Terms of Use','Read the conditions for using the calendar and digital gifts.','terms',{index:false}),
+r('contact','Contact and Support','Find help with calendar access, payments, safety and privacy.','contact'),
+r('privacy','Privacy','Learn how calendar data and private messages are handled.','privacy'),
+r('terms','Terms of Use','Read the conditions for using the calendar and digital gifts.','terms'),
 r('cookies','Cookie Policy','Understand the essential session cookie and local browser storage.','cookies'),
 r('report','Report a Calendar','Report abusive or unsafe content associated with a shared calendar.','report',{index:false}),
 r('pricing','Pricing','Free calendars and optional one-time digital gifts. Clear prices in USD, no subscription.','pricing'),
@@ -35,5 +35,5 @@ r('premium-calendars','Premium Advent Calendar Themes','Explore optional premium
 r('checkout/result','Order Status','Check your verified order and fulfillment status.','orders',{index:false}),
 r('orders','My Orders','See your own order records.','orders',{index:false}),
 r('wallet','Magic Stars','Paid credits are not available pending payment provider approval.','wallet',{index:false}),
-r('refund-policy','Refund Policy','Understand the planned refund process for optional digital products.','refund',{index:false})
+r('refund-policy','Refund Policy','Understand the planned refund process for optional digital products.','refund')
 ];
