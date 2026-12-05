@@ -17,11 +17,11 @@ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-
 const visible=async(page,fn)=>{for(const f of page.frames()){const loc=fn(f);for(let i=0,n=Math.min(await loc.count(),12);i<n;i++){const x=loc.nth(i);if(await x.isVisible().catch(()=>false))return x}}return null};
 const waitFor=async(page,fn,ms=9000)=>{const until=Date.now()+ms;do{const l=await visible(page,fn);if(l)return l;await new Promise(r=>setTimeout(r,350))}while(Date.now()<until);return null};
 const safeDiagnostic=async page=>{const details=[];for(const f of page.frames()){const a=await f.locator('input,button,select').evaluateAll(els=>els.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,type:e.getAttribute('type'),placeholder:e.getAttribute('placeholder'),name:e.getAttribute('name'),label:e.getAttribute('aria-label'),text:e.tagName==='BUTTON'?e.textContent.trim().slice(0,70):null}))).catch(()=>[]);details.push(...a)}console.log('Visible controls: '+JSON.stringify(details).slice(0,6000));};
-async function pay(sku,cookie,extra,amount){
+async function pay(sku,cookie,extra,amount,scenario='success'){
  let page,context,stage='create';
  try{
   const code=random(),r=await call('checkout',{calendar:cal,sku,requestKey:random(),orderRecoveryCode:code,...extra},cookie);
-  assert.equal(r.status,201);assert.equal(r.data.sandbox,true);const u=new URL(r.data.checkoutUrl);assert.equal(u.origin,'https://pancake.waffo.ai');
+  assert.equal(r.status,201);assert.equal(r.data.sandbox,true);const u=new URL(r.data.checkoutUrl);assert.equal(u.origin,'https://pancake.waffo.ai');const token=new URLSearchParams(u.hash.slice(1)).get('token');
   context=await browser.newContext({locale:'en-US'});page=await context.newPage();
   stage='open sandbox';await page.goto(u.href,{waitUntil:'domcontentloaded',timeout:25000});
   const sandbox=await waitFor(page,f=>f.getByText(/test mode|sandbox|test payment|quick fill/i),12000);
@@ -29,6 +29,8 @@ async function pay(sku,cookie,extra,amount){
   assert.equal(new URL(page.url()).origin,'https://pancake.waffo.ai');
   stage='customer details';const email=await waitFor(page,f=>f.locator('input[type=email],input[autocomplete=email]'),5000);
   if(email){await email.fill('qa+'+sku.toLowerCase()+'@example.com');const next=await waitFor(page,f=>f.getByRole('button',{name:/^continue$/i}),5000);assert.ok(next,'Customer details continue not found');await next.click({timeout:7000});}
+  stage='cashier navigation';await page.waitForURL('https://cashier-sandbox.waffo.com/**',{timeout:25000});assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
+  if(scenario==='cancel'){const back=await waitFor(page,f=>f.getByRole('button',{name:/^Back to Merchant$/i}),10000);assert.ok(back,'Cancel/back control missing');await back.click({timeout:8000});await new Promise(r=>setTimeout(r,1500));const current=await call('order?id='+r.data.id,undefined,cookie);assert.equal(current.data.order.payment_state,'pending');assert.equal(current.data.order.fulfillment_state,'pending');console.log('CANCEL: Back to Merchant clicked; no charge/no fulfillment; origin='+new URL(page.url()).origin);return {ok:true};}
   stage='card selection';
   const cardForm=f=>f.locator('input[name="payMethodProperties.card.pan"]');
   assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
@@ -36,7 +38,7 @@ async function pay(sku,cookie,extra,amount){
   if(!pan){
    const card=await waitFor(page,f=>f.getByRole('button',{name:/^Credit\s*\/\s*Debit Card$/i}),10000);
    assert.ok(card,'Credit/Debit Card button missing');
-   await card.scrollIntoViewIfNeeded();await card.click({timeout:7000});
+   await card.scrollIntoViewIfNeeded();await card.focus();await card.press('Enter',{timeout:7000});
    pan=await waitFor(page,cardForm,7000);
    if(!pan){await card.focus();await card.press('Enter');pan=await waitFor(page,cardForm,7000);}
   }
@@ -45,7 +47,7 @@ async function pay(sku,cookie,extra,amount){
   assert.ok(pan,'Sandbox card form absent');
   console.log(sku+' payment page origin: '+new URL(page.url()).origin);
   // Published sandbox-only Visa success test card. Never enter this outside exact sandbox origin.
-  await pan.fill('4576750000000110');
+  await pan.fill(scenario==='decline'?'4576750000000220':'4576750000000110');
   const expiry=await visible(page,f=>f.locator('input[name="payMethodProperties.card.expiry"]'));
   const cvv=await visible(page,f=>f.locator('input[name="payMethodProperties.card.cvv"]'));
   const name=await visible(page,f=>f.locator('input[name="payMethodProperties.card.name"]'));
@@ -62,18 +64,43 @@ async function pay(sku,cookie,extra,amount){
   const errors=await page.locator('[role="alert"],[aria-invalid="true"],[data-error]').evaluateAll(els=>els.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,name:e.getAttribute('name'),invalid:e.getAttribute('aria-invalid'),message:e.tagName==='INPUT'?null:e.textContent.trim().slice(0,120)}))).catch(()=>[]);
   console.log(sku+' post-submit validation: '+JSON.stringify(errors));
   const done=await visible(page,f=>f.getByRole('button',{name:/^Done$/i}));if(done&&trustedProvider(page.url())){await done.click({timeout:5000});console.log(sku+' confirmation Done clicked');}
-  stage='verified settlement';let order;for(let i=0;i<15;i++){const x=await call('order?id='+r.data.id,undefined,cookie);order=x.data.order;if(order?.payment_state==='paid'&&order?.fulfillment_state==='fulfilled')break;await new Promise(r=>setTimeout(r,2000))}
+  stage='verified settlement';if(scenario==='decline'){const refused=await waitFor(page,f=>f.getByText(/card (?:was |is )?declined|payment (?:was |has )?(?:declined|failed)|declined by|insufficient funds|transaction declined/i),20000);const current=await call('order?id='+r.data.id,undefined,cookie);assert.equal(current.data.order.payment_state,'pending');assert.equal(current.data.order.fulfillment_state,'pending');console.log('DECLINE: '+(refused?'provider rejection displayed':'provider rejection not positively identified')+'; no charge/no fulfillment');assert.ok(refused,'Provider decline not confirmed');return {ok:true};}let order;for(let i=0;i<15;i++){const x=await call('order?id='+r.data.id,undefined,cookie);order=x.data.order;if(order?.payment_state==='paid'&&order?.fulfillment_state==='fulfilled')break;await new Promise(r=>setTimeout(r,2000))}
   console.log(sku+' observed order state: '+order?.payment_state+'/'+order?.fulfillment_state);assert.equal(order?.payment_state,'paid');assert.equal(order?.fulfillment_state,'fulfilled');assert.equal(order?.amount_cents,amount);
   const recovered=await call('order-recover',{code});assert.equal(recovered.data.order?.fulfillment_state,'fulfilled');
   console.log(sku+' REAL SANDBOX settlement: '+order.payment_state+'/'+order.fulfillment_state+'; private recovery verified');
-  return true;
- }catch(e){console.log(sku+' failed at '+stage+': '+(e.code==='ERR_ASSERTION'?String(e.message).split('\n')[0]:e.name));if(page){console.log(sku+' final origin: '+new URL(page.url()).origin);await safeDiagnostic(page);}return false;}finally{await context?.close().catch(()=>{})}
+  return {ok:true,id:r.data.id,token,cookie,code};
+ }catch(e){console.log(sku+' failed at '+stage+': '+(e.code==='ERR_ASSERTION'?String(e.message).split('\n')[0]:e.name));if(page){console.log(sku+' final origin: '+new URL(page.url()).origin);await safeDiagnostic(page);}return {ok:false};}finally{await context?.close().catch(()=>{})}
+}
+async function customer(token,path,body,idempotency){
+ assert.ok(token,'Missing scoped customer token');
+ const r=await fetch('https://api.waffo.ai/v1/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'X-Environment':'test','Content-Type':'application/json',...(idempotency?{'X-Idempotency-Key':idempotency}:{})},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(20000)});
+ const json=await r.json();console.log('Test customer '+path+' HTTP '+r.status+'; provider errors '+(json.errors?.length||0));assert.ok(r.ok&&!json.errors?.length,'Sandbox customer action unavailable');return json.data;
+}
+async function refundGift(result){
+ if(!result.ok)return false;
+ try{
+  const q=await customer(result.token,'graphql',{query:'query($ref: String!) { payments(filter: { orderMerchantExternalId: { eq: $ref } }) { id status orderMerchantExternalId snapshotAmountDetails { total currency } } }',variables:{ref:result.id}});
+  const p=q?.payments?.find(p=>p.status==='succeeded'&&p.orderMerchantExternalId===result.id);
+  assert.ok(p&&/^PAY_[A-Za-z0-9]+$/.test(p.id)&&p.snapshotAmountDetails?.currency==='USD'&&/^\d+\.\d{2}$/.test(p.snapshotAmountDetails.total),'Scoped successful payment not verified');
+  const t=await customer(result.token,'actions/refund-ticket/create-ticket',{paymentId:p.id,reason:'Authorized sandbox QA refund',requestedAmount:{amount:p.snapshotAmountDetails.total,currency:'USD'},refundTicketMerchantExternalId:'qa-refund-'+result.id},'qa-refund-'+result.id);
+  assert.ok(t?.ticket?.id,'Refund ticket not accepted');
+  console.log('REFUND REQUEST ACCEPTED; ticket status '+t.ticket.status);
+  for(let i=0;i<20;i++){const x=await call('order?id='+result.id,undefined,result.cookie);if(x.data.order?.payment_state==='refunded'){
+   const view=await call(path,undefined,owner.cookie),open=await call(path+'/open?door=1',undefined,owner.cookie);
+   assert.ok(!view.data.owned?.includes('GIFT01'));assert.equal(open.data.messages?.filter(m=>m.body==='QA paid gift'&&m.wrapping==='GIFT01').length,0);console.log('REAL REFUND confirmed; gift entitlement revoked: PASS');return true;
+  }await new Promise(r=>setTimeout(r,3000));}
+  console.log('REFUND PENDING: provider ticket accepted, but no confirmed refund callback yet');return false;
+ }catch(e){console.log('REFUND blocked: '+(e.code==='ERR_ASSERTION'?e.message.split('\n')[0]:e.name));return false;}
 }
 try{
- const result=await pay('GIFT01',friend.cookie,{door:1,body:'QA paid gift',sender:'QA'},199);
+ const gift=await pay('GIFT01',friend.cookie,{door:1,body:'QA paid gift',sender:'QA'},199);
  const state=await call(path,undefined,owner.cookie),opened=await call(path+'/open?door=1',undefined,owner.cookie);
  const gifts=opened.data.messages?.filter(m=>m.body==='QA paid gift'&&m.wrapping==='GIFT01')||[];
+ const delivered=gift.ok&&gifts.length===1&&state.data.owned?.includes('GIFT01');
  console.log('Actual paid gift count: '+gifts.length+'; gift entitlement: '+state.data.owned?.includes('GIFT01'));
- assert.ok(result,'Hosted sandbox gift payment not completed');assert.equal(gifts.length,1);assert.ok(state.data.owned?.includes('GIFT01'));
- console.log('Digital gift delivery exactly once: PASS');
+ if(delivered)console.log('Digital gift delivery exactly once: PASS');
+ const results=await Promise.all([pay('CAL01',owner.cookie,{},699,'decline'),pay('BOOK01',owner.cookie,{},499,'cancel'),delivered?refundGift(gift):Promise.resolve(false)]);
+ const final=await call(path,undefined,owner.cookie);assert.equal(final.data.calendar.theme,'classic');assert.ok(!final.data.owned?.includes('CAL01')&&!final.data.owned?.includes('BOOK01'));console.log('Decline/cancel never unlock paid upgrades: PASS');
+ console.log('FINAL QA: gift='+!!delivered+' decline='+results[0].ok+' cancel='+results[1].ok+' refund='+results[2]);
+ assert.ok(delivered&&results[0].ok&&results[1].ok&&results[2],'One or more acceptance gates remain incomplete');
 }finally{await browser.close()}

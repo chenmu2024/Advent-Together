@@ -8,7 +8,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 6
     env:
       OPS_SECRET: ${{ secrets.ADVENT_OPS_SECRET }}
     steps:
