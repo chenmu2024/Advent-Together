@@ -3,8 +3,15 @@ import {products} from '../shared/catalog.mjs';
 assert.ok(process.env.OPS_SECRET?.length>=32,'GitHub ADVENT_OPS_SECRET missing or too short');
 const base='https://adventcalendarforfriends.online';
 const get=path=>fetch(base+path,{headers:{Authorization:'Bearer '+process.env.OPS_SECRET},signal:AbortSignal.timeout(25000)});
-const config=await fetch(base+'/api/config',{signal:AbortSignal.timeout(15000)});assert.equal(config.status,200);const c=await config.json();console.log('Public checkout enabled: '+c.paymentsEnabled+'; sandbox: '+c.sandboxEnabled);
-assert.equal(c.paymentsEnabled,false,'Unexpected live checkout enabled during onboarding');
+let c;
+for(let i=0;i<30;i++){
+ const config=await fetch(base+'/api/config',{signal:AbortSignal.timeout(15000)});
+ if(config.ok){c=await config.json();if(c.paymentsEnabled===true&&c.sandboxEnabled===false&&c.pilotEnabled===false)break;}
+ await new Promise(r=>setTimeout(r,5000));
+}
+assert.ok(c,'Production config not available');console.log('Public checkout enabled: '+c.paymentsEnabled+'; sandbox: '+c.sandboxEnabled+'; pilot: '+c.pilotEnabled);
+assert.equal(c.paymentsEnabled,true,'Production checkout not deployed or paused');
+assert.equal(c.pilotEnabled,false,'Temporary pilot still exposed');
 const status=await get('/api/ops/status');assert.equal(status.status,200,'Cloudflare OPS_SECRET authentication or database failed');assert.equal((await status.json()).ok,true);console.log('OPS authorization and D1 status: OK');
 const r=await get('/api/ops/merchant-catalog');console.log('Merchant catalog HTTP: '+r.status);
 assert.equal(r.status,200,'Check deployment and production Waffo credentials');
@@ -14,7 +21,7 @@ const expected=products.filter(p=>!p.disabled);
 assert.equal(Object.keys(result.mapping).length,expected.length);for(const p of expected)assert.match(result.mapping[p.sku],/^PROD_[A-Za-z0-9]+$/);
 console.log('Matched active products: '+expected.length);console.log('WAFFO_PRODUCTS='+JSON.stringify(result.mapping));
 
-if(result.readiness){for(const [key,value] of Object.entries(result.readiness))console.log('Readiness '+key+': '+value);assert.equal(result.readiness.salesEnabled,false);assert.equal(result.readiness.liveAccepted,false);assert.equal(result.readiness.mappingConfigured,true,'Production catalog mapping not deployed');}else throw Error('New merchant readiness diagnostic not deployed');
+if(result.readiness){for(const [key,value] of Object.entries(result.readiness))console.log('Readiness '+key+': '+value);assert.equal(result.readiness.salesEnabled,true);assert.equal(result.readiness.liveAccepted,true);assert.equal(result.readiness.mappingConfigured,true,'Production catalog mapping not deployed');}else throw Error('New merchant readiness diagnostic not deployed');
 
 assert.equal(c.humanVerificationRequired,false,'Production CAPTCHA-free release not deployed');assert.equal(c.abuseProtection,'rate-limits');
 const probe=await fetch(base+'/api/create',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});const validation=await probe.json();assert.equal(probe.status,400);assert.equal(validation.error,'Enter a name and choose a free theme');console.log('Production no-CAPTCHA validation: HTTP 400, no calendar created');
@@ -36,13 +43,9 @@ const invalid=await fetch(base+'/api/webhooks/waffo/prod',{method:'POST',headers
 console.log('Unsigned production webhook HTTP '+invalid.status);assert.equal(invalid.status,400,'Unsigned live webhook must be rejected');
 assert.equal(live.ok,true,'Production merchant or webhook readiness gate incomplete');
 
-if(process.env.GITHUB_EVENT_PATH){
- const {readFileSync}=await import('node:fs');
- const e=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
- if(e.head_commit?.message?.includes('[pilot-ledger]')||process.env.GITHUB_EVENT_NAME==='workflow_dispatch'){
-  let result;
-  for(let i=0;i<18;i++){const r=await get('/api/ops/pilot-ledger');if(r.status===200){result=await r.json();break}if(r.status===409&&process.env.GITHUB_EVENT_NAME==='workflow_dispatch'){console.log('No active pilot ledger configured');break}if(r.status!==404)throw Error('Pilot ledger HTTP '+r.status);await new Promise(r=>setTimeout(r,5000));}
-  if(result){console.log('Production pilot ledger: '+JSON.stringify(result));assert.ok(result.delivered||result.refunded,'Real order not yet verified as fulfilled');if(e.head_commit?.message?.includes('[pilot-refund-required]'))assert.equal(result.refunded,true,'Real refund and entitlement revocation not confirmed');}
-  else if(process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Pilot ledger not deployed');
- }
-}
+const productResponse=await fetch(base+'/api/products',{signal:AbortSignal.timeout(15000)});assert.equal(productResponse.status,200);
+const catalog=await productResponse.json();assert.equal(catalog.paymentsEnabled,true);
+assert.equal(catalog.products.length,18);
+for(const p of expected)assert.ok(catalog.products.some(x=>x.sku===p.sku&&x.cents===p.cents&&!x.disabled));
+const retired=await get('/api/ops/pilot-ledger');assert.equal(retired.status,404);
+console.log('Public sales: 18 verified SKUs; temporary diagnostic retired. No live order created by CI.');

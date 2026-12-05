@@ -30,7 +30,7 @@ export async function createProviderCheckout(env,order,productId,origin,mode='te
  const product=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:cfg.storeId}});
  const store=product.data?.store;
  const mapped=store?.onetimeProducts?.find(p=>p.id===productId);
- if(product.errors?.length||store?.id!==cfg.storeId||!mapped||mapped.status!=='active'||!mapped.prices?.some(p=>p.currency==='USD'&&cents(p.priceInfo?.amount)===order.amount_cents))throw Error('Product not verified in test store');
+ if(product.errors?.length||store?.id!==cfg.storeId||!mapped||mapped.status!=='active'||!mapped.prices?.some(p=>p.currency==='USD'&&cents(p.priceInfo?.amount)===order.amount_cents))throw Error('Product not verified in configured store');
  const result=await client.checkout.authenticated.create(checkoutParams({order,productId,origin}),{idempotencyKey:order.id});
  const u=new URL(result.checkoutUrl);if(u.protocol!=='https:'||u.hostname!=='pancake.waffo.ai')throw Error('Unexpected checkout host');
  return result;
