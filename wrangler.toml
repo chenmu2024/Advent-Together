@@ -5,7 +5,6 @@ pages_build_output_dir = "./dist"
 # Single D1 binding for the Pages application; no secrets in this file.
 # Production payments remain disabled. Do not commit secrets.
 [vars]
-TURNSTILE_SITE_KEY = "0x4AAAAAAGgZJ4yAt7i6JG7Z"
 PAYMENTS_ENABLED = "false"
 WAFFO_LIVE_ACCEPTED = "false"
 CALENDAR_EXTRAS_ENABLED = "true"
@@ -21,7 +20,6 @@ migrations_dir = "migrations"
 
 # Temporary payment acceptance environment. Never bind the production D1 here.
 [env.preview.vars]
-TURNSTILE_TEST_MODE = "true"
 APP_ENV = "test"
 PAYMENTS_ENABLED = "false"
 WAFFO_LIVE_ACCEPTED = "false"
@@ -29,7 +27,6 @@ WAFFO_SANDBOX_ENABLED = "true"
 WAFFO_TEST_PRODUCTS = '{"GIFT01":"PROD_4yYO9wfKFvHJ5GDWgRx7Lk","CAL01":"PROD_6FnL7cHBhmFeDe0CBO6xGd","BOOK01":"PROD_0KG6oui2B01fYgbk8CkPc2"}'
 CALENDAR_EXTRAS_ENABLED = "true"
 WAFFO_TEST_STORE_ID = "STO_0jC2lFC77XTYCMpSAfB1YA"
-TURNSTILE_SITE_KEY = "0x4AAAAAAGgZJ4yAt7i6JG7Z"
 SUPPORT_EMAIL = "contact@adventcalendarforfriends.online"
 
 [[env.preview.d1_databases]]

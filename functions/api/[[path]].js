@@ -3,7 +3,6 @@ import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calenda
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {operations,recordMetric} from '../../shared/operations.mjs';
-import {verifyTurnstile,isolatedTurnstile,testTurnstileSite} from '../../shared/turnstile.mjs';
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -23,17 +22,13 @@ async function rate(db,subject,action,limit){
  const r=await stmt(db,'INSERT INTO rate_limits(subject,bucket,action,hits) VALUES(?,?,?,1) ON CONFLICT(subject,bucket,action) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits',subject,bucket,action,limit).first();
  return !!r;
 }
-async function challenge(env,body,request){
- const failure=await verifyTurnstile(env,body,request);
- return failure?ok({error:failure.message,code:failure.code},failure.status):null;
-}
 async function newGuest(db,secure){const id=token(),recover=token(),s=token();await db.batch([stmt(db,'INSERT INTO guests VALUES(?,?,?)',id,await hash(recover),now()),stmt(db,'INSERT INTO sessions VALUES(?,?,?)',await hash(s),id,now()+ttl)]);return {id,recover,cookie:cookie(s,secure)}}
 async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SELECT * FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?',id,now()).first()}
 function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
  if(u.origin!==TEST_ORIGIN||env.APP_ENV!=='test'||!await testDbVerified(db))return err('Isolated test database or hostname not verified',503);
- if(path==='config'&&method==='GET'){const testing=await isolatedTurnstile(env,request);return ok({testEnvironmentVerified:true,turnstileTestMode:testing,turnstileSiteKey:testing?testTurnstileSite:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:testing||!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:env.ALLOW_UNPROTECTED_DEV==='true'});}
+ if(path==='config'&&method==='GET')return ok({testEnvironmentVerified:true,humanVerificationRequired:false,abuseProtection:'rate-limits',metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:false});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
  if(path.startsWith('ops/')){try{return await operations({db,env,request,path})}catch{return err('Operations unavailable',503)}}
  if(!db)return err('Calendar service has not been configured.',503);
@@ -45,9 +40,12 @@ export async function onRequest({request,env,params}){
   if(request.headers.get('Origin')!==u.origin)return err('Invalid origin',403);
   if(!request.headers.get('Content-Type')?.startsWith('application/json'))return err('JSON required',415);
   const declared=Number(request.headers.get('Content-Length')||0);if(declared>12000)return err('Request too large',413);
-  const raw=await request.text();if(raw.length>12000)return err('Request too large',413);
+   const raw=await request.text();if(raw.length>12000)return err('Request too large',413);
   try{b=JSON.parse(raw)}catch{return err('Invalid JSON')}
   if(!b||typeof b!=='object'||Array.isArray(b))return err('Invalid request');
+  // All browser writes: IP cap before per-action caps. Signed webhooks and authenticated ops use separate paths.
+  const ip=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
+  if(!(await rate(db,ip,'write-ip',120)))return err('Too many requests. Please try again later.',429);
  }
  if(path==='metric'&&method==='POST'){
   if(env.METRICS_ENABLED!=='true')return ok({recorded:false});
@@ -55,7 +53,6 @@ export async function onRequest({request,env,params}){
   try{return ok({recorded:await recordMetric(db,env,b,hash)})}catch{return ok({recorded:false})}
  }
  if(path==='recover'&&method==='POST'){
-  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';
   if(!(await rate(db,await hash(ip),'recover',12)))return err('Try again later',429);
   if(!validId(b.code))return err('Invalid recovery code');
@@ -72,15 +69,16 @@ export async function onRequest({request,env,params}){
  }
  if(path==='checkout'&&method==='POST'){
   if(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true')return err('Purchases are not enabled. You can still send a free gift.',503);
-  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
+  if(!products.some(p=>!p.disabled&&p.sku===b.sku)||!validId(b.requestKey))return err('Invalid checkout request');
   const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);
+  if(guest&&!(await rate(db,guest,'checkout-guest',12)))return err('Too many checkout requests',429);
+  if(!(await rate(db,'global','checkout-hour',300)))return err('Checkout is temporarily busy. Please try again later.',429);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   let r;try{r=await startCheckout({db,env,guest,calendar,body:b,origin:u.origin,token,hash})}catch(e){return ok({error:'Checkout is temporarily unavailable or this product is already owned. No new charge has been requested by this page.',guestRecovery:recovery},409,newCookie)}
   return ok({...r,guestRecovery:recovery},201,newCookie);
  }
  if(path==='order-recover'&&method==='POST'){
-  {const failure=await challenge(env,b,request);if(failure)return failure;}
   if(!validId(b.code))return err('Invalid order recovery code');
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'order-recover',12)))return err('Try again later',429);
   const order=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE recovery_hash=?',await hash(b.code)).first();
@@ -89,13 +87,13 @@ export async function onRequest({request,env,params}){
  if(path.startsWith('webhooks/'))return err('Payment integration not configured',503);
  if(path==='create'&&method==='POST'){
   if(env.PAUSE_NEW_CALENDARS==='true')return err('New calendars are temporarily paused. Existing calendars still work.',503);
-  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'create-ip',30)))return err('Too many requests',429);
   const name=clean(b.name,60),theme=b.theme,mode=b.mode,timezone=clean(b.timezone,80);
   if(!name||!freeThemes.includes(theme))return err('Enter a name and choose a free theme');
   let date;try{date=datesFor(mode,dayAt(timezone),b.start,b.days)}catch(e){return err(e.message)}
   const relationship=['friends','couple','family','group'].includes(b.relationship)?b.relationship:'friends';
   const per=relationship==='couple'?31:relationship==='family'?12:3;
+  if(!(await rate(db,'global','create-hour',600)))return err('Calendar creation is temporarily busy. Please try again later.',429);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   if(!(await rate(db,guest,'create',10)))return err('Too many calendars',429);
   const id=token();
@@ -137,10 +135,10 @@ export async function onRequest({request,env,params}){
  if(method==='POST'&&action==='message'){
   if(env.PAUSE_NEW_MESSAGES==='true')return err('New wishes are temporarily paused. Please keep your draft and retry later.',503);
   if(owner)return err('Use the friend invitation with a separate guest identity to send wishes.',403);
-  {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'message-ip',60)))return err('Too many requests',429);
   const door=typeof b.door==='number'?b.door:NaN,body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
   if(typeof b.body!=='string'||b.body.trim().length>500||!Number.isInteger(door)||door<0||door>=c.days||!body)return err('Choose a door and write a message');
+  if(!(await rate(db,'global','message-hour',1800)))return err('Wishes are temporarily busy. Please try again later.',429);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   if(!(await rate(db,guest,'message',40)))return err('Too many messages',429);
   const mid=token(),paper=['ivory','rose','blue','green'].includes(b.paper)?b.paper:'ivory',sticker=['star','heart','snow','tree'].includes(b.sticker)?b.sticker:'star';
@@ -161,10 +159,11 @@ export async function onRequest({request,env,params}){
   return ok({saved:true});
  }
  if(method==='POST'&&action==='report'){
-  {const failure=await challenge(env,b,request);if(failure)return failure;}
+  const reason=clean(b.reason,500);if(!reason)return err('Please enter a reason');
+  const ip=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
+  if(!(await rate(db,ip,'report-ip',10))||!(await rate(db,'global','report-hour',120)))return err('Too many reports',429);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie}
   if(!(await rate(db,guest,'report',5)))return err('Too many reports',429);
-  const reason=clean(b.reason,500);if(!reason)return err('Please enter a reason');
   await stmt(db,'INSERT INTO reports(id,calendar_id,reporter_id,reason,created_at) VALUES(?,?,?,?,?)',token(),id,guest,reason,now()).run();return ok({received:true},201,newCookie);
  }
  if(!owner)return err('Not authorized',403);
