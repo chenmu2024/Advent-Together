@@ -40,7 +40,9 @@ try{
  await g.getByRole('button',{name:'Leave a wish',exact:false}).first().click();
  await g.getByLabel('Your name',{exact:true}).fill('E2E Friend');
  await g.getByLabel('Your secret message').fill('A private test wish.');
- await g.getByRole('button',{name:'Send free surprise'}).click();
+ await g.getByRole('button',{name:'Preview a magical gift'}).click();
+ assert.equal(await g.locator('.gift-mini-grid button').count(),12);await g.getByRole('button',{name:/Magic Snow Globe/}).click();assert.equal(await g.getByRole('button',{name:/Magic Snow Globe/}).getAttribute('aria-pressed'),'true');assert.equal(await g.getByRole('button',{name:'Send free surprise'}).count(),0);
+ await g.getByRole('button',{name:'Classic surprise · Free'}).click();await g.getByRole('button',{name:'Send free surprise'}).click();
  await g.getByText('Your surprise is safely tucked away!',{exact:false}).waitFor();
  await g.getByText('1 of 2 doors filled',{exact:false}).waitFor();
  await p.goto(management);await p.getByText('1 of 2 doors filled',{exact:false}).waitFor();

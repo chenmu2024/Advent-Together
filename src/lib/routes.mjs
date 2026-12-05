@@ -30,7 +30,7 @@ r('terms','Terms of Use','Read the conditions for using the calendar and digital
 r('cookies','Cookie Policy','Understand the essential session cookie and local browser storage.','cookies'),
 r('report','Report a Calendar','Report abusive or unsafe content associated with a shared calendar.','report',{index:false}),
 r('pricing','Pricing','Free calendars and optional one-time digital gifts. Clear prices in USD, no subscription.','pricing'),
-r('gift-shop','Magical Digital Gifts','Preview twelve original gift designs for your friends.','gifts'),
+r('gift-shop','Magical Digital Gifts','Choose from twelve original animated digital gifts, with clear one-time prices and free previews.','gifts'),
 r('premium-calendars','Premium Advent Calendar Themes','Explore optional premium calendar designs and keepsake upgrades.','premium'),
 r('checkout/result','Order Status','Check your verified order and fulfillment status.','orders',{index:false}),
 r('orders','My Orders','See your own order records.','orders',{index:false}),

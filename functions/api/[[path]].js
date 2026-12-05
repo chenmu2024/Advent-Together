@@ -1,7 +1,8 @@
 import {testDbVerified,TEST_ORIGIN} from '../../shared/test-environment.mjs';
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
-import {sandboxReady,liveReady,pilotReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
+import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
+import {RESERVATION_MS,datedQuotaSQL,datedQuotaArgs} from '../../shared/gift-quota.mjs';
 import {operations,recordMetric} from '../../shared/operations.mjs';
 const MAX_JSON_BYTES=12000;
 async function readJsonBody(request){
@@ -45,7 +46,7 @@ function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
  if(env.APP_ENV==='test'&&(u.origin!==TEST_ORIGIN||!await testDbVerified(db)))return err('Isolated test database or hostname not verified',503);
- if(path==='config'&&method==='GET')return ok({humanVerificationRequired:false,abuseProtection:'rate-limits',metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',pilotEnabled:u.origin==='https://adventcalendarforfriends.online'&&pilotReady(env,u.searchParams.get('calendar')),sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:false});
+ if(path==='config'&&method==='GET')return ok({humanVerificationRequired:false,abuseProtection:'rate-limits',metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',pilotEnabled:false,sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:false});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
  if(path.startsWith('ops/')){try{return await operations({db,env,request,path})}catch{return err('Operations unavailable',503)}}
  if(!db)return err('Calendar service has not been configured.',503);
@@ -82,7 +83,7 @@ export async function onRequest({request,env,params}){
   return order?ok({order}):err('Order not found',404);
  }
  if(path==='checkout'&&method==='POST'){
-  if(!paymentMode(env,b.calendar,b.sku)||env.PAUSE_NEW_ORDERS==='true'||(!liveReady(env)&&pilotReady(env,b.calendar,b.sku)&&u.origin!=='https://adventcalendarforfriends.online'))return err('Purchases are not enabled. You can still send a free gift.',503);
+  if(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true')return err('Purchases are not enabled. You can still send a free gift.',503);
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
   if(!products.some(p=>!p.disabled&&p.sku===b.sku)||!validId(b.requestKey))return err('Invalid checkout request');
   const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);
@@ -160,7 +161,8 @@ export async function onRequest({request,env,params}){
  SELECT ?,?,?,?,?,?,'classic',?,?,? WHERE EXISTS(SELECT 1 FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?)
  AND (SELECT COUNT(*) FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL)+(SELECT COUNT(*) FROM orders WHERE calendar_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')=?)<CASE WHEN ?=1 THEN 30 ELSE 1 END
  AND NOT EXISTS(SELECT 1 FROM messages WHERE calendar_id=? AND door=? AND sender_id=? AND deleted_at IS NULL)
- AND (SELECT COUNT(DISTINCT door) FROM messages WHERE calendar_id=? AND sender_id=? AND deleted_at IS NULL)<?`,mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,id,now()-20*60000,door,c.multi,id,door,guest,id,guest,c.per_guest).run();
+ AND NOT EXISTS(SELECT 1 FROM orders WHERE calendar_id=? AND buyer_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')=?)
+ AND ${datedQuotaSQL}`,mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,id,now()-RESERVATION_MS,door,c.multi,id,door,guest,id,guest,now()-RESERVATION_MS,door,...datedQuotaArgs(door,id,guest,now()-RESERVATION_MS)).run();
   if(!r.meta.changes)return ok({error:'That door is full or your message limit has been reached.',guestRecovery:recovery},409,newCookie);
   return ok({id:mid,recovery},201,newCookie);
  }
