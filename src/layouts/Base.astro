@@ -2,7 +2,7 @@
 import '../styles/global.css';
 import {pageUrl,isRelease,schemaFor,titleFor,publicRobots} from '../lib/seo.mjs';
 const {title,description,index=true,kind='info'}=Astro.props;
-const allow=index&&isRelease(Astro.site,import.meta.env.PUBLIC_RELEASE_INDEX);
+const allow=false; // Isolated payment-test branch must never be indexed.
 const canonical=Astro.site&&index?pageUrl(Astro.site,Astro.url.pathname):null;
 const socialImage=Astro.site?new URL('/social.png',Astro.site).href:null;
 const fullTitle=titleFor(title,Astro.url.pathname);
@@ -20,6 +20,7 @@ const structured=allow?schemaFor({site:Astro.site,path:Astro.url.pathname,title,
 <link rel="icon" type="image/svg+xml" sizes="any" href="/mark.svg"/><link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png"/>
 </head>
 <body>
+<div role="status" style="background:#fff0ce;color:#653d08;padding:10px 16px;text-align:center;font-weight:700">PAYMENT TEST ENVIRONMENT — TEST CARDS ONLY. Do not enter real payment details.</div>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><a class="brand" href="/"><img src="/mark.svg" width="36" height="36" alt=""/><span class="brand-wordmark">advent calendar<span class="brand-accent brand-second"> for friends</span><small>THE LITTLE THINGS MATTER</small></span></a><nav aria-label="Main"><a href="/demo/">Try a demo</a><a href="/gift-shop/">Gift shop</a><a href="/my-calendars/">My calendars</a><a class="nav-join" href="/join/">Join a friend ↗</a></nav></header>
 <main id="main">{index&&Astro.url.pathname!=="/"&&<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true"> / </span><span aria-current="page">{title}</span></nav>}<slot/></main>
