@@ -14,14 +14,14 @@ const owner=await call('create',{name:'QA sandbox paid delivery',timezone:'UTC',
 const cal=owner.data.id,path='calendar/'+cal;
 const friend=await call(path+'/message',{door:0,body:'QA free note',sender:'QA'});assert.equal(friend.status,201);
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
-const visible=async(page,fn)=>{for(const f of page.frames()){const loc=fn(f);for(let i=0,n=Math.min(await loc.count(),12);i<n;i++){const x=loc.nth(i);if(await x.isVisible().catch(()=>false))return x}}return null};
+const visible=async(page,fn)=>{for(const f of page.frames()){try{const loc=fn(f);for(let i=0,n=Math.min(await loc.count(),12);i<n;i++){const x=loc.nth(i);if(await x.isVisible().catch(()=>false))return x}}catch{}}return null};
 const waitFor=async(page,fn,ms=9000)=>{const until=Date.now()+ms;do{const l=await visible(page,fn);if(l)return l;await new Promise(r=>setTimeout(r,350))}while(Date.now()<until);return null};
 const safeDiagnostic=async page=>{const details=[];for(const f of page.frames()){const a=await f.locator('input,button,select').evaluateAll(els=>els.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,type:e.getAttribute('type'),placeholder:e.getAttribute('placeholder'),name:e.getAttribute('name'),label:e.getAttribute('aria-label'),text:e.tagName==='BUTTON'?e.textContent.trim().slice(0,70):null}))).catch(()=>[]);details.push(...a)}console.log('Visible controls: '+JSON.stringify(details).slice(0,6000));};
 async function pay(sku,cookie,extra,amount,scenario='success'){
  let page,context,stage='create';
  try{
   const code=random(),r=await call('checkout',{calendar:cal,sku,requestKey:random(),orderRecoveryCode:code,...extra},cookie);
-  assert.equal(r.status,201);assert.equal(r.data.sandbox,true);const u=new URL(r.data.checkoutUrl);assert.equal(u.origin,'https://pancake.waffo.ai');const token=new URLSearchParams(u.hash.slice(1)).get('token');
+  console.log(sku+' create HTTP '+r.status+(r.status!==201?' '+String(r.data.error||'').slice(0,150):''));assert.equal(r.status,201,'Checkout creation HTTP '+r.status);assert.equal(r.data.sandbox,true);const u=new URL(r.data.checkoutUrl);assert.equal(u.origin,'https://pancake.waffo.ai');const token=new URLSearchParams(u.hash.slice(1)).get('token');
   context=await browser.newContext({locale:'en-US'});page=await context.newPage();
   stage='open sandbox';await page.goto(u.href,{waitUntil:'domcontentloaded',timeout:25000});
   const sandbox=await waitFor(page,f=>f.getByText(/test mode|sandbox|test payment|quick fill/i),12000);
@@ -33,27 +33,27 @@ async function pay(sku,cookie,extra,amount,scenario='success'){
   if(scenario==='cancel'){const back=await waitFor(page,f=>f.getByRole('button',{name:/^Back to Merchant$/i}),10000);assert.ok(back,'Cancel/back control missing');await back.click({timeout:8000});const confirm=await waitFor(page,f=>f.getByRole('button',{name:/^(confirm|leave|return to merchant|cancel payment|yes,? leave)$/i}),3000);if(confirm&&trustedProvider(page.url()))await confirm.click({timeout:5000});await new Promise(r=>setTimeout(r,1500));const current=await call('order?id='+r.data.id,undefined,cookie);assert.equal(current.data.order.payment_state,'pending');assert.equal(current.data.order.fulfillment_state,'pending');console.log('CANCEL: Back to Merchant clicked; no charge/no fulfillment; origin='+new URL(page.url()).origin);return {ok:true};}
   stage='card selection';
   const cardForm=f=>f.locator('input[name="payMethodProperties.card.pan"]');
-  assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
   let pan;
   for(let attempt=0;attempt<5;attempt++){
    assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
-   pan=await waitFor(page,cardForm,2000);if(pan)break;
-   const card=await waitFor(page,f=>f.getByRole('button',{name:'Credit/Debit Card',exact:true}),5000);
-   assert.ok(card,'Credit/Debit Card button missing');
-   // Use the exact semantic DOM button, avoiding moving wallet overlays.
-   await card.evaluate(el=>{if(el.textContent.replace(/\s+/g,'').trim()!=='Credit/DebitCard')throw Error('Unexpected card selector');el.click()}).catch(()=>{});
-   pan=await waitFor(page,cardForm,3500);if(pan)break;
+   pan=await waitFor(page,cardForm,2500);if(pan)break;
+   // Exact visible card button, not a text match on the whole wallet container.
+   const card=await waitFor(page,f=>f.locator('button').filter({hasText:/^\s*Credit\s*\/\s*Debit Card\s*$/i}),5000);
+   if(card){try{await card.evaluate(el=>el.click());}catch{}}
+   pan=await waitFor(page,cardForm,4000);if(pan)break;
+   console.log(sku+' card selection retry '+(attempt+1));
   }
-  stage='test card';assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
-  assert.ok(pan,'Sandbox card form absent after five attempts');
+  stage='test card';assert.ok(trustedProvider(page.url()),'Not sandbox cashier');assert.ok(pan,'Sandbox card form absent after retries');
   console.log(sku+' payment page origin: '+new URL(page.url()).origin);
-  // Published sandbox-only Visa success test card. Never enter this outside exact sandbox origin.
-  await pan.fill(scenario==='decline'?'4576750000000220':'4576750000000110');
+  if(scenario==='decline'){
+   const quick=await waitFor(page,f=>f.getByRole('button',{name:'Decline',exact:true}),8000);
+   assert.ok(quick,'Official decline Quick Fill not available');await quick.click({timeout:6000});
+  }else await pan.fill('4576750000000110');
   const expiry=await visible(page,f=>f.locator('input[name="payMethodProperties.card.expiry"]'));
   const cvv=await visible(page,f=>f.locator('input[name="payMethodProperties.card.cvv"]'));
   const name=await visible(page,f=>f.locator('input[name="payMethodProperties.card.name"]'));
   assert.ok(expiry&&cvv&&name,'Incomplete card form');
-  await expiry.fill('12/30');await cvv.fill('123');await name.fill('QA Test');
+  if(scenario!=='decline'){await expiry.fill('12/30');await cvv.fill('123');}else{assert.ok((await pan.inputValue()).replace(/\D/g,'').length>=12&&await expiry.inputValue()&&await cvv.inputValue(),'Decline quick fill incomplete');}await name.fill('QA Test');
   await name.blur();
   console.log(sku+' sandbox fields filled; name present='+!!(await name.inputValue())+'; card length='+(await pan.inputValue()).replace(/\D/g,'').length);
   stage='submit';
@@ -80,7 +80,7 @@ async function pay(sku,cookie,extra,amount,scenario='success'){
 async function customer(token,path,body,idempotency){
  assert.ok(token,'Missing scoped customer token');
  const r=await fetch('https://api.waffo.ai/v1/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'X-Environment':'test','Content-Type':'application/json',...(idempotency?{'X-Idempotency-Key':idempotency}:{})},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(20000)});
- const json=await r.json();console.log('Test customer '+path+' HTTP '+r.status+'; provider errors '+(json.errors?.length||0));assert.ok(r.ok&&!json.errors?.length,'Sandbox customer action unavailable');return json.data;
+ const json=await r.json();console.log('Test customer '+path+' HTTP '+r.status+'; provider errors '+(json.errors?.length||0)+'; codes '+(json.errors||[]).map(x=>x.code||x.extensions?.code||'unknown').join(','));assert.ok(r.ok&&!json.errors?.length,'Sandbox customer action unavailable');return json.data;
 }
 async function refundGift(result){
  if(!result.ok)return false;
