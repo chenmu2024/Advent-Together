@@ -71,3 +71,5 @@ Friend invitation bookmarks are explicit opt-in, up to eight public invitations 
 
 ### Premium scenes and browser coverage
 Four premium themes use original distinct vector scenes (gold illuminated tree, crystal palace, progressive Christmas village, royal winter palace), also in the catalog preview. Chromium and WebKit run isolated local D1 tests at desktop and mobile widths. WebKit is an engine proxy, not real iPhone or social in-app browser evidence. Aged pending checkout alerts are categorized separately from verified payment/refund issues; the conservative review flag remains. No new runtime dependency or payment mutation introduced. Public prices and catalog unchanged.
+
+Compact copyable invitation codes now encode all 192 bits of the original 48-hex identifier in 32 URL-safe characters. Join accepts both formats and existing invitation links stay unchanged. No alias table, migration, entropy reduction or recovery-code changes.
