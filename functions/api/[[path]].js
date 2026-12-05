@@ -107,7 +107,8 @@ export async function onRequest({request,env,params}){
   const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL GROUP BY door',id).all();
   const owned=Array.from(await ownedSkus(db,id)).filter(s=>!s.startsWith('GIFT'));
   const visibleOwned=owner?owned:owned.filter(s=>s.startsWith('CAL')||s==='PASS01');
-  return ok({calendar:publicCalendar(c),owner,owned:visibleOwned,counts:count.results.filter(x=>x.door>=0),bonusCount:count.results.find(x=>x.door===-1)?.count||0,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
+  let welcome='';if(owned.includes('PASS01')&&env.CALENDAR_EXTRAS_ENABLED==='true'){welcome=(await stmt(db,'SELECT welcome FROM calendar_extras WHERE calendar_id=?',id).first())?.welcome||'';}
+  return ok({calendar:{...publicCalendar(c),welcome},owner,owned:visibleOwned,extrasEnabled:env.CALENDAR_EXTRAS_ENABLED==='true',counts:count.results.filter(x=>x.door>=0),bonusCount:count.results.find(x=>x.door===-1)?.count||0,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
  }
  if(method==='GET'&&action==='own-messages'){
   if(!guest)return ok({messages:[]});
@@ -163,6 +164,12 @@ export async function onRequest({request,env,params}){
   await stmt(db,'INSERT INTO reports(id,calendar_id,reporter_id,reason,created_at) VALUES(?,?,?,?,?)',token(),id,guest,reason,now()).run();return ok({received:true},201,newCookie);
  }
  if(!owner)return err('Not authorized',403);
+ if(method==='POST'&&action==='welcome'){
+  if(env.CALENDAR_EXTRAS_ENABLED!=='true')return err('Welcome messages are not yet enabled',503);
+  if(!(await ownedSkus(db,id)).has('PASS01'))return err('Holiday Plus is required',403);
+  if(typeof b.welcome!=='string'||b.welcome.trim().length>160)return err('Use up to 160 characters');
+  await stmt(db,'INSERT INTO calendar_extras(calendar_id,welcome,updated_at) VALUES(?,?,?) ON CONFLICT(calendar_id) DO UPDATE SET welcome=excluded.welcome,updated_at=excluded.updated_at',id,b.welcome.trim(),now()).run();return ok({saved:true});
+ }
  if(method==='POST'&&action==='settings'){
   if(!freeThemes.includes(b.theme)&&!permittedTheme(b.theme,await ownedSkus(db,id)))return err('Choose an owned theme');
   await stmt(db,'UPDATE calendars SET theme=?,multi=? WHERE id=? AND owner_id=?',b.theme,b.multi===true?1:0,id,guest).run();return ok({saved:true});
@@ -171,6 +178,7 @@ export async function onRequest({request,env,params}){
   await stmt(db,'UPDATE messages SET hidden=1 WHERE id=? AND calendar_id=?',b.message,id).run();return ok({saved:true});
  }
  if(method==='POST'&&action==='delete'){
+  if(env.CALENDAR_EXTRAS_ENABLED==='true')await stmt(db,'DELETE FROM calendar_extras WHERE calendar_id=?',id).run();
   await db.batch([stmt(db,'UPDATE calendars SET deleted_at=? WHERE id=? AND owner_id=?',now(),id,guest),stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]',sender_name='[deleted]' WHERE calendar_id=?",now(),id)]);return ok({deleted:true});
  }
  return err('Not found',404);
