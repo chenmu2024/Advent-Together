@@ -3,6 +3,23 @@ import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calenda
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {operations,recordMetric} from '../../shared/operations.mjs';
+const MAX_JSON_BYTES=12000;
+async function readJsonBody(request){
+ const declared=Number(request.headers.get('Content-Length')||0);
+ if(declared>MAX_JSON_BYTES)return {error:'Request too large',status:413};
+ if(!request.body)return {error:'Invalid JSON',status:400};
+ const reader=request.body.getReader(),bytes=new Uint8Array(MAX_JSON_BYTES);
+ let size=0;
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;
+   if(value.byteLength>MAX_JSON_BYTES-size){await reader.cancel().catch(()=>{});return {error:'Request too large',status:413}}
+   bytes.set(value,size);size+=value.byteLength;
+  }
+ }catch{return {error:'Invalid JSON',status:400}}finally{reader.releaseLock()}
+ let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)))}catch{return {error:'Invalid JSON',status:400}}
+ if(!body||typeof body!=='object'||Array.isArray(body))return {error:'Invalid request',status:400};
+ return {body};
+}
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -38,11 +55,8 @@ export async function onRequest({request,env,params}){
  let b={};
  if(method==='POST'){
   if(request.headers.get('Origin')!==u.origin)return err('Invalid origin',403);
-  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return err('JSON required',415);
-  const declared=Number(request.headers.get('Content-Length')||0);if(declared>12000)return err('Request too large',413);
-   const raw=await request.text();if(raw.length>12000)return err('Request too large',413);
-  try{b=JSON.parse(raw)}catch{return err('Invalid JSON')}
-  if(!b||typeof b!=='object'||Array.isArray(b))return err('Invalid request');
+  if(request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return err('JSON required',415);
+  const parsed=await readJsonBody(request);if(parsed.error)return err(parsed.error,parsed.status);b=parsed.body;
   // All browser writes: IP cap before per-action caps. Signed webhooks and authenticated ops use separate paths.
   const ip=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
   if(!(await rate(db,ip,'write-ip',120)))return err('Too many requests. Please try again later.',429);
