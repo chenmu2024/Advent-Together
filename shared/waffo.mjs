@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {APPROVED_STORE,matchMerchantCatalog} from './merchant-catalog.mjs';
 // Provider adapter: tested interface is intentionally separate from the live API.
 // Never enable a real checkout before merchant, SKU, signed event and fulfillment acceptance.
@@ -10,14 +11,15 @@ export function checkoutParams({order,productId,origin}){
  return {productId,currency:'USD',buyerIdentity:order.buyer_id,priceSnapshot:{amount:(p.cents/100).toFixed(2),taxCategory:'digital_goods'},orderMerchantExternalId:order.id,metadata:{sku:p.sku,merchant_order_id:order.id},successUrl:new URL('/checkout/result/?order='+encodeURIComponent(order.id),origin).href,allowPromotionCodes:false,expiresInSeconds:900};
 }
 // Restricted acceptance: only a nominated calendar and Golden Star may initiate a live order.
+export function pilotConfigured(env){return env.APP_ENV==='prod'&&env.PAYMENTS_ENABLED==='false'&&env.WAFFO_LIVE_ACCEPTED!=='true'&&env.PAUSE_NEW_ORDERS!=='true'&&/^[a-f0-9]{64}$/.test(env.WAFFO_LIVE_PILOT_HASH||'')}
 export function pilotTarget(env,calendar,sku='GIFT01'){
- return env.APP_ENV==='prod'&&env.PAYMENTS_ENABLED==='false'&&env.WAFFO_LIVE_ACCEPTED!=='true'&&env.PAUSE_NEW_ORDERS!=='true'&&/^[a-f0-9]{48}$/.test(env.WAFFO_LIVE_PILOT_CALENDAR||'')&&calendar===env.WAFFO_LIVE_PILOT_CALENDAR&&sku==='GIFT01';
+ return pilotConfigured(env)&&typeof calendar==='string'&&/^[a-f0-9]{48}$/.test(calendar)&&sku==='GIFT01'&&createHash('sha256').update(calendar).digest('hex')===env.WAFFO_LIVE_PILOT_HASH;
 }
 export function paymentConfig(env,mode='test',{settlement=false,pilot=false}={}){
  const test=mode==='test';if(!test&&mode!=='prod')return null;
  if(test?env.APP_ENV!=='test':env.APP_ENV!=='prod')return null;
  if(!settlement&&(test?env.WAFFO_SANDBOX_ENABLED!=='true':(!pilot&&(env.PAYMENTS_ENABLED!=='true'||env.WAFFO_LIVE_ACCEPTED!=='true'))||typeof env.OPS_SECRET!=='string'||env.OPS_SECRET.length<32||!env.SUPPORT_EMAIL||env.CALENDAR_EXTRAS_ENABLED!=='true'))return null;
- if(pilot&&(test||!pilotTarget(env,env.WAFFO_LIVE_PILOT_CALENDAR)))return null;
+ if(pilot&&(test||!pilotConfigured(env)))return null;
  const prefix=test?'WAFFO_TEST_':'WAFFO_';const merchantId=env[prefix+'MERCHANT_ID'],privateKey=env[prefix+'PRIVATE_KEY'],storeId=env[prefix+'STORE_ID'];let mapping;try{mapping=JSON.parse(env[prefix+'PRODUCTS']||'null')}catch{return null}if(!merchantId||!privateKey||!storeId||!mapping||typeof mapping!=='object'||Array.isArray(mapping))return null;
  if(!settlement&&!test&&products.filter(p=>!p.disabled).some(p=>!/^PROD_[A-Za-z0-9]+$/.test(mapping[p.sku]||'')))return null;
  return {merchantId,privateKey,storeId,mapping,mode};

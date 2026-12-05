@@ -3,10 +3,12 @@ compatibility_date = "2025-11-01"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "./dist"
 # Single D1 binding for the Pages application; no secrets in this file.
-# Production payments remain disabled. Do not commit secrets.
+# Public payments remain disabled; only the nominated acceptance calendar is eligible. Do not commit secrets.
 [vars]
 PAYMENTS_ENABLED = "false"
 WAFFO_LIVE_ACCEPTED = "false"
+# SHA-256 of the nominated calendar ID; do not publish its invitation or recovery code.
+WAFFO_LIVE_PILOT_HASH = "5524f0f0fcaec4feb2d8b9654446d0e8860218af01a4dbec7bacbb20c4f83972"
 CALENDAR_EXTRAS_ENABLED = "true"
 # Verified live catalog IDs, not credentials.
 WAFFO_PRODUCTS = '{"GIFT01":"PROD_5H68zXAsHGLgiJVkLOpb5B","GIFT02":"PROD_2yCX7HjU60I9rR43IR2p5d","GIFT03":"PROD_5zry1bmpMCsC4PWfmLZn8c","GIFT04":"PROD_5nCvbTEPEsbNlwLVKtuDDF","GIFT05":"PROD_1O9QBITfS9aQdkBluw0Cts","GIFT06":"PROD_6ARVisDt5B78cNJBcmERgv","GIFT07":"PROD_4Mzq9V4tRuVI4OAttBUWcj","GIFT08":"PROD_6goEeLCRmd40S44RcVl20h","GIFT09":"PROD_0W2MKPChcBaritUodfEQyg","GIFT10":"PROD_6IGK4vunpMQupJsnRYnPgt","GIFT11":"PROD_17KhRfwNAIgFSpwKmWKgT6","GIFT12":"PROD_0ooTmgMb5wCShIoEE2IJgi","CAL01":"PROD_09ymZKAIualIEGVm52CqT5","CAL02":"PROD_1bfjojJ5oZdTGJOQTy9DKp","CAL03":"PROD_1zrC67ivzKfr7T6TLTjlgk","CAL04":"PROD_3GLJOtNGher5Yo4KWPoO7s","PASS01":"PROD_46yLZlP2AaETLLlGryWwRa","BOOK01":"PROD_0T3ZCERecnNjnLDEZckhmY"}'
