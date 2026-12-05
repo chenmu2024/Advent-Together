@@ -13,3 +13,5 @@ assert.equal(result.ok,true,'Merchant catalog incomplete');
 const expected=products.filter(p=>!p.disabled);
 assert.equal(Object.keys(result.mapping).length,expected.length);for(const p of expected)assert.match(result.mapping[p.sku],/^PROD_[A-Za-z0-9]+$/);
 console.log('Matched active products: '+expected.length);console.log('WAFFO_PRODUCTS='+JSON.stringify(result.mapping));
+
+if(result.readiness){for(const [key,value] of Object.entries(result.readiness))console.log('Readiness '+key+': '+value);assert.equal(result.readiness.salesEnabled,false);assert.equal(result.readiness.liveAccepted,false);assert.equal(result.readiness.mappingConfigured,true,'Production catalog mapping not deployed');}else throw Error('New merchant readiness diagnostic not deployed');
