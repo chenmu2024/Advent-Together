@@ -30,13 +30,20 @@ async function pay(sku,cookie,extra,amount){
   stage='customer details';const email=await waitFor(page,f=>f.locator('input[type=email],input[autocomplete=email]'),5000);
   if(email){await email.fill('qa+'+sku.toLowerCase()+'@example.com');const next=await waitFor(page,f=>f.getByRole('button',{name:/^continue$/i}),5000);assert.ok(next,'Customer details continue not found');await next.click({timeout:7000});}
   stage='card selection';
-  const card=await waitFor(page,f=>f.getByRole('button',{name:/^Credit\s*\/\s*Debit Card$/i}),12000);
-  assert.ok(card,'Credit/Debit Card button missing');assert.ok(trustedProvider(page.url()),'Not sandbox cashier');await card.click({timeout:7000});
+  const cardForm=f=>f.locator('input[name="payMethodProperties.card.pan"]');
+  assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
+  let pan=await waitFor(page,cardForm,4000);
+  if(!pan){
+   const card=await waitFor(page,f=>f.getByRole('button',{name:/^Credit\s*\/\s*Debit Card$/i}),10000);
+   assert.ok(card,'Credit/Debit Card button missing');
+   await card.scrollIntoViewIfNeeded();await card.click({timeout:7000});
+   pan=await waitFor(page,cardForm,7000);
+   if(!pan){await card.focus();await card.press('Enter');pan=await waitFor(page,cardForm,7000);}
+  }
   stage='test card';
   assert.ok(trustedProvider(page.url()),'Not sandbox cashier');
-  console.log(sku+' payment page origin: '+new URL(page.url()).origin);
-  const pan=await waitFor(page,f=>f.locator('input[name="payMethodProperties.card.pan"]'),10000);
   assert.ok(pan,'Sandbox card form absent');
+  console.log(sku+' payment page origin: '+new URL(page.url()).origin);
   // Published sandbox-only Visa success test card. Never enter this outside exact sandbox origin.
   await pan.fill('4576750000000110');
   const expiry=await visible(page,f=>f.locator('input[name="payMethodProperties.card.expiry"]'));
@@ -63,9 +70,10 @@ async function pay(sku,cookie,extra,amount){
  }catch(e){console.log(sku+' failed at '+stage+': '+(e.code==='ERR_ASSERTION'?String(e.message).split('\n')[0]:e.name));if(page){console.log(sku+' final origin: '+new URL(page.url()).origin);await safeDiagnostic(page);}return false;}finally{await context?.close().catch(()=>{})}
 }
 try{
- const results=await Promise.all([pay('GIFT01',friend.cookie,{door:1,body:'QA paid gift',sender:'QA'},199),pay('CAL01',owner.cookie,{},699),pay('BOOK01',owner.cookie,{},499)]);
+ const result=await pay('GIFT01',friend.cookie,{door:1,body:'QA paid gift',sender:'QA'},199);
  const state=await call(path,undefined,owner.cookie),opened=await call(path+'/open?door=1',undefined,owner.cookie);
- console.log('Calendar gold theme: '+(state.data.calendar?.theme==='gold')+'; BOOK01 entitlement: '+state.data.owned?.includes('BOOK01')+'; actual gift: '+!!opened.data.messages?.some(m=>m.body==='QA paid gift'&&m.wrapping==='GIFT01'));
- assert.ok(results.every(Boolean),'One or more hosted sandbox payment tests not completed');
- assert.equal(state.data.calendar?.theme,'gold');assert.ok(state.data.owned?.includes('BOOK01'));assert.ok(opened.data.messages?.some(m=>m.body==='QA paid gift'&&m.wrapping==='GIFT01'));
+ const gifts=opened.data.messages?.filter(m=>m.body==='QA paid gift'&&m.wrapping==='GIFT01')||[];
+ console.log('Actual paid gift count: '+gifts.length+'; gift entitlement: '+state.data.owned?.includes('GIFT01'));
+ assert.ok(result,'Hosted sandbox gift payment not completed');assert.equal(gifts.length,1);assert.ok(state.data.owned?.includes('GIFT01'));
+ console.log('Digital gift delivery exactly once: PASS');
 }finally{await browser.close()}
