@@ -35,3 +35,14 @@ console.log('Production merchant readiness: '+JSON.stringify(live));
 const invalid=await fetch(base+'/api/webhooks/waffo/prod',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',redirect:'manual',signal:AbortSignal.timeout(15000)});
 console.log('Unsigned production webhook HTTP '+invalid.status);assert.equal(invalid.status,400,'Unsigned live webhook must be rejected');
 assert.equal(live.ok,true,'Production merchant or webhook readiness gate incomplete');
+
+if(process.env.GITHUB_EVENT_PATH){
+ const {readFileSync}=await import('node:fs');
+ const e=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+ if(e.head_commit?.message?.includes('[pilot-ledger]')||process.env.GITHUB_EVENT_NAME==='workflow_dispatch'){
+  let result;
+  for(let i=0;i<18;i++){const r=await get('/api/ops/pilot-ledger');if(r.status===200){result=await r.json();break}if(r.status===409&&process.env.GITHUB_EVENT_NAME==='workflow_dispatch'){console.log('No active pilot ledger configured');break}if(r.status!==404)throw Error('Pilot ledger HTTP '+r.status);await new Promise(r=>setTimeout(r,5000));}
+  if(result){console.log('Production pilot ledger: '+JSON.stringify(result));assert.ok(result.delivered||result.refunded,'Real order not yet verified as fulfilled');}
+  else if(process.env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('Pilot ledger not deployed');
+ }
+}

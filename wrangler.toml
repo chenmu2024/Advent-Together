@@ -5,6 +5,8 @@ pages_build_output_dir = "./dist"
 # Single D1 binding for the Pages application; no secrets in this file.
 # Public payments remain disabled; only the nominated acceptance calendar is eligible. Do not commit secrets.
 [vars]
+# A real pilot payment was made; stop new checkout while preserving settlement and the audit digest.
+PAUSE_NEW_ORDERS = "true"
 PAYMENTS_ENABLED = "false"
 WAFFO_LIVE_ACCEPTED = "false"
 # SHA-256 of the nominated calendar ID; do not publish its invitation or recovery code.
