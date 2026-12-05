@@ -6,3 +6,14 @@ const r=await fetch(TEST_ORIGIN+'/api/ops/test-catalog',{headers:{Authorization:
 
 assert.equal(c.humanVerificationRequired,false,'Captcha-free preview not deployed');
 const probe=await fetch(TEST_ORIGIN+'/api/create',{method:'POST',headers:{Origin:TEST_ORIGIN,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});const p=await probe.json();console.log('No-captcha API validation HTTP '+probe.status+'; '+p.error);assert.equal(probe.status,400);assert.equal(p.error,'Enter a name and choose a free theme');
+
+if(process.env.GITHUB_EVENT_PATH){
+ const {readFileSync}=await import('node:fs');
+ const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+ if(event.head_commit?.message?.includes('[sandbox-checkout-smoke]')){
+  const {spawnSync}=await import('node:child_process');
+  const local=spawnSync(process.execPath,['--test','tests/commerce.test.mjs','tests/waffo-edge.test.mjs'],{stdio:'inherit'});
+  assert.equal(local.status,0,'Local payment/fulfillment regression failed');
+  await import('./sandbox-checkout-smoke.mjs');
+ }
+}
