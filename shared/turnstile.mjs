@@ -7,12 +7,17 @@ export async function verifyTurnstile(env,body,request,fetcher=fetch){
  const t=body.turnstileToken;
  if(typeof t!=='string'||!t.trim()||t.length>2048)return error('TURNSTILE_REQUIRED','Complete the security check before submitting.',403);
  let result;
- try {
-  const data=new URLSearchParams({secret,response:t,idempotency_key:crypto.randomUUID()});
-  const res=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:data});
-  if(!res.ok)throw Error('provider unavailable');
-  result=await res.json();
- }catch{return error('TURNSTILE_UNAVAILABLE','Security service is temporarily unavailable. Please try again later.',503)}
+ const data=JSON.stringify({secret,response:t,idempotency_key:crypto.randomUUID()});
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const res=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',headers:{'Content-Type':'application/json'},body:data,redirect:'manual',signal:AbortSignal.timeout(5000)});
+   if(!res.ok)throw Error('provider unavailable');
+   result=await res.json();
+   if(!result||typeof result.success!=='boolean')throw Error('invalid response');
+   if(!result['error-codes']?.includes('internal-error'))break;
+  }catch{result=null}
+ }
+ if(!result)return error('TURNSTILE_UNAVAILABLE','Security verification service did not respond. Please try again.',503);
  const codes=Array.isArray(result?.['error-codes'])?result['error-codes']:[];
  if(codes.includes('missing-input-secret')||codes.includes('invalid-input-secret'))return error('TURNSTILE_SECRET_INVALID','Security service configuration is invalid. Please contact support.',503);
  if(result?.success===true){
