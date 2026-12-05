@@ -1,3 +1,4 @@
+import {auditMerchantCatalog} from './waffo.mjs';
 import {reconcileFailedDeliveries} from './commerce.mjs';
 const st=(db,s,...a)=>db.prepare(s).bind(...a);
 async function authorized(request,env){
@@ -9,6 +10,7 @@ async function authorized(request,env){
 const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex'}});
 export async function operations({db,env,request,path}){
  if(!await authorized(request,env))return response({error:'Not found'},404);
+ if(path==='ops/merchant-catalog'&&request.method==='GET'){try{return response(await auditMerchantCatalog(env))}catch{return response({ok:false,error:'Merchant catalog verification unavailable; check production key, store and environment.'},503)}}
  if(!db)return response({error:'Database unavailable'},503);
  const at=Date.now(),day=86400000;
  if(path==='ops/status'&&request.method==='GET'){

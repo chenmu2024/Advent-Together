@@ -1,3 +1,4 @@
+import {APPROVED_STORE,matchMerchantCatalog} from './merchant-catalog.mjs';
 // Provider adapter: tested interface is intentionally separate from the live API.
 // Never enable a real checkout before merchant, SKU, signed event and fulfillment acceptance.
 import {WaffoPancake,verifyWebhook} from '@waffo/pancake-ts';
@@ -52,4 +53,13 @@ export async function failedDeliveries(env,mode='test'){
  const r=await client.graphql.query({query:'query ($storeId: String!) { webhookDeliveries(storeId: $storeId, limit: 20, filter: { status: { eq: "failed" } }) { id storeId eventType eventId payload status } }',variables:{storeId:cfg.storeId}});
  if(r.errors?.length||!Array.isArray(r.data?.webhookDeliveries))throw Error('Delivery lookup failed');
  return r.data.webhookDeliveries.filter(d=>d.storeId===cfg.storeId&&d.status==='failed').flatMap(d=>{try{const e=typeof d.payload==='string'?JSON.parse(d.payload):d.payload;return e?.mode===mode&&e.storeId===cfg.storeId&&e.eventType===d.eventType&&e.eventId===d.eventId?[e]:[]}catch{return []}});
+}
+
+// Read-only production catalog audit, independent of checkout enablement and SKU mapping.
+export async function auditMerchantCatalog(env){
+ if(env.APP_ENV!=='prod'||env.WAFFO_STORE_ID!==APPROVED_STORE||!env.WAFFO_MERCHANT_ID||!env.WAFFO_PRIVATE_KEY)throw Error('Merchant configuration incomplete');
+ const client=new WaffoPancake({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY});
+ const result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}});
+ if(result.errors?.length)throw Error('Provider catalog query failed');
+ return matchMerchantCatalog(result.data?.store);
 }
