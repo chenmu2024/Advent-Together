@@ -8,19 +8,23 @@ const wrangler='./node_modules/.bin/wrangler';
 const migration=spawnSync(wrangler,['d1','migrations','apply','advent-together','--local','--persist-to',persist],{stdio:'inherit',env:{...process.env,CI:'true'}});
 assert.equal(migration.status,0,'Local D1 migrations failed');
 const server=spawn(wrangler,['pages','dev','dist','--ip','127.0.0.1','--port','8788','--persist-to',persist,'--binding','ALLOW_UNPROTECTED_DEV=true'],{stdio:'inherit',env:{...process.env,CI:'true'}});
-let browser;
+let browser,p,g;
 try{
  for(let i=0;i<60;i++){try{const r=await fetch(origin+'/api/config');if(r.ok&&(await r.json()).devMode===true)break}catch{}if(i===59)throw Error('Local server did not start with the test-only configuration');await new Promise(r=>setTimeout(r,1000))}
  browser=await chromium.launch({headless:true});
  const owner=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'UTC'});
  const guest=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',isMobile:true,hasTouch:true});
- const p=await owner.newPage(),g=await guest.newPage();
+ p=await owner.newPage();g=await guest.newPage();
  const errors=[];for(const page of [p,g])page.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+'/');
+ await p.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);
  await p.getByLabel('Your first name or nickname').fill('E2E Jamie');
  await p.getByRole('button',{name:'Custom',exact:true}).click();
+ await p.getByLabel('Start date').fill(new Date().toISOString().slice(0,10));
  await p.getByLabel('Number of days').fill('2');
- await p.getByRole('button',{name:'Create my free calendar'}).click();
+ await p.getByLabel('Your first name or nickname').fill('E2E Jamie');
+ await p.waitForFunction(()=>{const form=document.querySelector('form.create-card');return form?.checkValidity()&&form.querySelector('button.primary')?.disabled===false});
+ const createResponse=p.waitForResponse(r=>r.url().endsWith('/api/create')&&r.request().method()==='POST');await p.getByRole('button',{name:'Create my free calendar'}).click();assert.equal((await createResponse).status(),201);
  await p.getByText('YOUR CALENDAR IS READY').waitFor();
  const path=await p.getByRole('link',{name:'Preview as a friend'}).getAttribute('href');
  assert.match(path,/^\/c\/[a-f0-9]{48}$/);
@@ -53,4 +57,4 @@ try{
  await g.screenshot({path:'test-artifacts/demo-mobile.png',fullPage:true});
  assert.deepEqual(errors,[]);
  console.log('Local browser + D1 invitation, owner preview, guest note, unwrap and date-privacy regression passed');
-}finally{await browser?.close();server.kill('SIGTERM')}
+}catch(e){fs.mkdirSync('test-artifacts',{recursive:true});for(const [name,page] of [['owner',p],['guest',g]]){if(page)try{await page.screenshot({path:'test-artifacts/failure-'+name+'.png',fullPage:true});console.log(name+' form diagnostics: '+JSON.stringify(await page.locator('form').evaluateAll(forms=>forms.map(f=>({valid:f.checkValidity(),invalid:Array.from(f.querySelectorAll(':invalid')).map(x=>({type:x.type,validation:x.validationMessage})),submitDisabled:f.querySelector('button.primary')?.disabled})))))}catch{}}throw e}finally{await browser?.close();server.kill('SIGTERM')}
