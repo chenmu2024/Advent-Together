@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {products} from '../shared/catalog.mjs';
+assert.ok(process.env.OPS_SECRET?.length>=32,'GitHub ADVENT_OPS_SECRET missing or too short');
+const base='https://adventcalendarforfriends.online';
+const get=path=>fetch(base+path,{headers:{Authorization:'Bearer '+process.env.OPS_SECRET},signal:AbortSignal.timeout(25000)});
+const config=await fetch(base+'/api/config',{signal:AbortSignal.timeout(15000)});assert.equal(config.status,200);const c=await config.json();console.log('Public checkout enabled: '+c.paymentsEnabled+'; sandbox: '+c.sandboxEnabled);
+assert.equal(c.paymentsEnabled,false,'Unexpected live checkout enabled during onboarding');
+const status=await get('/api/ops/status');assert.equal(status.status,200,'Cloudflare OPS_SECRET authentication or database failed');assert.equal((await status.json()).ok,true);console.log('OPS authorization and D1 status: OK');
+const r=await get('/api/ops/merchant-catalog');console.log('Merchant catalog HTTP: '+r.status);
+assert.equal(r.status,200,'Check deployment and production Waffo credentials');
+const result=await r.json();for(const i of result.issues||[])console.log('Catalog issue: '+i.sku+' '+i.reason);
+assert.equal(result.ok,true,'Merchant catalog incomplete');
+const expected=products.filter(p=>!p.disabled);
+assert.equal(Object.keys(result.mapping).length,expected.length);for(const p of expected)assert.match(result.mapping[p.sku],/^PROD_[A-Za-z0-9]+$/);
+console.log('Matched active products: '+expected.length);console.log('WAFFO_PRODUCTS='+JSON.stringify(result.mapping));
