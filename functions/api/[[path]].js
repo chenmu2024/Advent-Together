@@ -1,7 +1,7 @@
 import {testDbVerified,TEST_ORIGIN} from '../../shared/test-environment.mjs';
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
-import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
+import {sandboxReady,liveReady,pilotReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {operations,recordMetric} from '../../shared/operations.mjs';
 const MAX_JSON_BYTES=12000;
 async function readJsonBody(request){
@@ -45,7 +45,7 @@ function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
  if(env.APP_ENV==='test'&&(u.origin!==TEST_ORIGIN||!await testDbVerified(db)))return err('Isolated test database or hostname not verified',503);
- if(path==='config'&&method==='GET')return ok({humanVerificationRequired:false,abuseProtection:'rate-limits',metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:false});
+ if(path==='config'&&method==='GET')return ok({humanVerificationRequired:false,abuseProtection:'rate-limits',metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',pilotEnabled:u.origin==='https://adventcalendarforfriends.online'&&pilotReady(env,u.searchParams.get('calendar')),sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:false});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
  if(path.startsWith('ops/')){try{return await operations({db,env,request,path})}catch{return err('Operations unavailable',503)}}
  if(!db)return err('Calendar service has not been configured.',503);
@@ -82,7 +82,7 @@ export async function onRequest({request,env,params}){
   return order?ok({order}):err('Order not found',404);
  }
  if(path==='checkout'&&method==='POST'){
-  if(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true')return err('Purchases are not enabled. You can still send a free gift.',503);
+  if(!paymentMode(env,b.calendar,b.sku)||env.PAUSE_NEW_ORDERS==='true'||(!liveReady(env)&&pilotReady(env,b.calendar,b.sku)&&u.origin!=='https://adventcalendarforfriends.online'))return err('Purchases are not enabled. You can still send a free gift.',503);
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
   if(!products.some(p=>!p.disabled&&p.sku===b.sku)||!validId(b.requestKey))return err('Invalid checkout request');
   const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);

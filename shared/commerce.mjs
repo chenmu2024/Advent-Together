@@ -1,9 +1,10 @@
-import {createProviderCheckout,parseProviderWebhook,matchesCompleted,verifyProviderPayment,cents,paymentConfig,failedDeliveries} from './waffo.mjs';
+import {createProviderCheckout,parseProviderWebhook,matchesCompleted,verifyProviderPayment,cents,paymentConfig,failedDeliveries,pilotTarget} from './waffo.mjs';
 import {products,gifts,upgrades} from './catalog.mjs';
 const st=(db,s,...args)=>db.prepare(s).bind(...args);
 export function sandboxReady(env){return !!paymentConfig(env,'test')}
 export function liveReady(env){return !!paymentConfig(env,'prod')}
-export function paymentMode(env){return sandboxReady(env)?'test':liveReady(env)?'prod':null}
+export function pilotReady(env,calendarId,sku='GIFT01'){return pilotTarget(env,calendarId,sku)&&!!paymentConfig(env,'prod',{pilot:true})}
+export function paymentMode(env,calendarId,sku){return sandboxReady(env)?'test':liveReady(env)||pilotReady(env,calendarId,sku)?'prod':null}
 const giftSkus=new Set(gifts.map(x=>x.sku));
 const themeMap={CAL01:'gold',CAL02:'crystal',CAL03:'village',CAL04:'royal'};
 const themeSku=Object.fromEntries(Object.entries(themeMap).map(([k,v])=>[v,k]));
@@ -18,7 +19,7 @@ export async function ownedSkus(db,calendarId){
 }
 export function permittedTheme(theme,skus){return !!themeSku[theme]&&(skus.has(themeSku[theme])||(theme!=='royal'&&skus.has('PASS01')))}
 export async function startCheckout({db,env,guest,calendar,body,origin,token,hash,provider=createProviderCheckout}){
- const mode=paymentMode(env),cfg=mode&&paymentConfig(env,mode);if(!cfg)throw Error('Payments are not configured');
+ const mode=paymentMode(env,calendar.id,body.sku),cfg=mode&&(paymentConfig(env,mode)||(pilotReady(env,calendar.id,body.sku)?paymentConfig(env,mode,{pilot:true}):null));if(!cfg)throw Error('Payments are not configured');
  if(env.PAUSE_NEW_ORDERS==='true')throw Error('New orders are temporarily paused');
  const product=products.find(x=>x.sku===body.sku&&!x.disabled);if(!product)throw Error('Unknown product');
  const isGift=giftSkus.has(product.sku);

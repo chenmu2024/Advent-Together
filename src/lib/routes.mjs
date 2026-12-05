@@ -35,5 +35,5 @@ r('premium-calendars','Premium Advent Calendar Themes','Explore optional premium
 r('checkout/result','Order Status','Check your verified order and fulfillment status.','orders',{index:false}),
 r('orders','My Orders','See your own order records.','orders',{index:false}),
 r('wallet','Magic Stars','Paid credits are not available pending payment provider approval.','wallet',{index:false}),
-r('refund-policy','Refund Policy','Understand the planned refund process for optional digital products.','refund')
+r('refund-policy','Refund Policy','Understand refunds and delivery support for optional digital products.','refund')
 ];
