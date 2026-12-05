@@ -1,7 +1,9 @@
-import {createSandboxCheckout,parseSandboxWebhook,matchesCompleted,verifySandboxPayment,cents} from './waffo.mjs';
+import {createProviderCheckout,parseProviderWebhook,matchesCompleted,verifyProviderPayment,cents,paymentConfig} from './waffo.mjs';
 import {products,gifts,upgrades} from './catalog.mjs';
 const st=(db,s,...args)=>db.prepare(s).bind(...args);
-export function sandboxReady(env){return env.APP_ENV==='test'&&env.WAFFO_SANDBOX_ENABLED==='true'&&!!env.WAFFO_TEST_MERCHANT_ID&&!!env.WAFFO_TEST_PRIVATE_KEY&&!!env.WAFFO_TEST_STORE_ID&&!!env.WAFFO_TEST_PRODUCTS;}
+export function sandboxReady(env){return !!paymentConfig(env,'test')}
+export function liveReady(env){return !!paymentConfig(env,'prod')}
+export function paymentMode(env){return sandboxReady(env)?'test':liveReady(env)?'prod':null}
 const giftSkus=new Set(gifts.map(x=>x.sku));
 const themeMap={CAL01:'gold',CAL02:'crystal',CAL03:'village',CAL04:'royal'};
 const themeSku=Object.fromEntries(Object.entries(themeMap).map(([k,v])=>[v,k]));
@@ -15,8 +17,9 @@ export async function ownedSkus(db,calendarId){
  const r=await st(db,'SELECT sku FROM entitlements WHERE calendar_id=? AND revoked_at IS NULL',calendarId).all();return new Set(r.results.map(x=>x.sku));
 }
 export function permittedTheme(theme,skus){return !!themeSku[theme]&&(skus.has(themeSku[theme])||(theme!=='royal'&&skus.has('PASS01')))}
-export async function startSandboxCheckout({db,env,guest,calendar,body,origin,token,hash}){
- if(!sandboxReady(env))throw Error('Sandbox is not configured');
+export async function startCheckout({db,env,guest,calendar,body,origin,token,hash}){
+ const mode=paymentMode(env),cfg=mode&&paymentConfig(env,mode);if(!cfg)throw Error('Payments are not configured');
+ if(env.PAUSE_NEW_ORDERS==='true')throw Error('New orders are temporarily paused');
  const product=products.find(x=>x.sku===body.sku&&!x.disabled);if(!product)throw Error('Unknown product');
  const isGift=giftSkus.has(product.sku);
  if(!isGift&&['PASS01','BOOK01'].includes(product.sku)&&calendar.owner_id!==guest)throw Error('Only the calendar owner may buy this upgrade');
@@ -24,39 +27,42 @@ export async function startSandboxCheckout({db,env,guest,calendar,body,origin,to
  const key=typeof body.requestKey==='string'&&/^[a-f0-9]{48}$/.test(body.requestKey)?body.requestKey:null;if(!key)throw Error('Missing checkout request key');
  let target={};
  if(isGift){
+  if(calendar.owner_id===guest)throw Error('Use a separate guest identity to send a gift to this calendar');
   const door=Number(body.door),message=typeof body.body==='string'?body.body.trim():'';
   if(!Number.isInteger(door)||door<0||door>=calendar.days||!message||message.length>500)throw Error('Choose a door and a message');
   target={door,body:message,sender:body.anonymous===true?'Anonymous':String(body.sender||'A friend').trim().slice(0,60)||'A friend',paper:['ivory','rose','blue','green'].includes(body.paper)?body.paper:'ivory',sticker:['star','heart','snow','tree'].includes(body.sticker)?body.sticker:'star'};
  }
- const productId=JSON.parse(env.WAFFO_TEST_PRODUCTS)[product.sku];if(typeof productId!=='string')throw Error('Product is not configured in the test store');
+ const productId=cfg.mapping[product.sku];if(typeof productId!=='string')throw Error('Product is not configured in the test store');
  const recovery=token(),orderId=token();
- await st(db,'INSERT OR IGNORE INTO orders(id,buyer_id,calendar_id,sku,amount_cents,target_json,created_at,request_key,provider_product,recovery_hash,environment) VALUES(?,?,?,?,?,?,?,?,?,?,?)',orderId,guest,calendar.id,product.sku,product.cents,JSON.stringify(target),Date.now(),key,productId,await hash(recovery),'test').run();
+ await st(db,'INSERT OR IGNORE INTO orders(id,buyer_id,calendar_id,sku,amount_cents,target_json,created_at,request_key,provider_product,recovery_hash,environment) VALUES(?,?,?,?,?,?,?,?,?,?,?)',orderId,guest,calendar.id,product.sku,product.cents,JSON.stringify(target),Date.now(),key,productId,await hash(recovery),mode).run();
  const order=await st(db,'SELECT * FROM orders WHERE buyer_id=? AND request_key=?',guest,key).first();
- if(!order||order.calendar_id!==calendar.id||order.sku!==product.sku||order.target_json!==JSON.stringify(target)||order.payment_state!=='pending'||order.provider_product!==productId)throw Error('Existing checkout request has a different target or is not pending');
- const checkout=await createSandboxCheckout(env,order,productId,origin);
+ if(!order||order.calendar_id!==calendar.id||order.sku!==product.sku||order.target_json!==JSON.stringify(target)||order.payment_state!=='pending'||order.provider_product!==productId||order.environment!==mode)throw Error('Existing checkout request has a different target or is not pending');
+ const checkout=await createProviderCheckout(env,order,productId,origin,mode);
  await st(db,'UPDATE orders SET provider_session=? WHERE id=? AND payment_state=\'pending\'',checkout.sessionId,order.id).run();
- return {id:order.id,checkoutUrl:checkout.checkoutUrl,recovery:order.id===orderId?recovery:undefined,sandbox:true};
+ return {id:order.id,checkoutUrl:checkout.checkoutUrl,recovery:order.id===orderId?recovery:undefined,sandbox:mode==='test'};
 }
-export async function handleSandboxWebhook({db,env,request}){
- if(!sandboxReady(env))return new Response('Disabled',{status:503});
+export async function handlePaymentWebhook({db,env,request,mode}){
+ if(!paymentConfig(env,mode))return new Response('Disabled',{status:503});
  const raw=await request.text();if(raw.length>100000)return new Response('Too large',{status:413});
- let event;try{event=parseSandboxWebhook(raw,request.headers.get('x-waffo-signature'),env)}catch{return new Response('Invalid signature or environment',{status:400})}
+ let event;try{event=parseProviderWebhook(raw,request.headers.get('x-waffo-signature'),env,mode)}catch{return new Response('Invalid signature or environment',{status:400})}
  if(!['order.completed','refund.succeeded'].includes(event.eventType))return new Response('Ignored',{status:200});
  const data=event.data||{},id=data.orderMerchantExternalId;
  if(typeof id!=='string'||!/^[a-f0-9]{48}$/.test(id))return new Response('Unknown order',{status:400});
- const order=await st(db,"SELECT * FROM orders WHERE id=? AND environment='test'",id).first();
+ const order=await st(db,"SELECT * FROM orders WHERE id=? AND environment=?",id,mode).first();
  if(!order)return new Response('Unknown order',{status:404});
- const eventKey=event.eventType+':'+event.eventId;
+ if(typeof event.eventId!=='string'||!event.eventId)return new Response('Missing event identity',{status:400});
+ const eventKey=mode+':'+event.eventType+':'+event.eventId;
  if(await st(db,'SELECT id FROM webhook_events WHERE id=?',eventKey).first())return new Response('Already handled',{status:200});
  if(event.eventType==='refund.succeeded'){
   if(data.orderId!==order.provider_order||data.refundStatus!=='succeeded'||data.currency!=='USD'||cents(data.refundedAmount)===null)return new Response('Refund requires review',{status:409});
-  const refunded=cents(data.refundedAmount),full=refunded===order.charged_cents,at=Date.now();
+  const refunded=cents(data.refundedAmount),at=Date.now();if(!order.charged_cents||refunded<=0||refunded>order.charged_cents)return new Response('Refund requires review',{status:409});
+  const full=refunded===order.charged_cents;
   const steps=[st(db,'INSERT OR IGNORE INTO refunds(id,order_id,amount_cents,state) VALUES(?,?,?,?)',eventKey,id,refunded,full?'succeeded':'review'),st(db,'UPDATE orders SET payment_state=? WHERE id=?',full?'refunded':'refund_review',id)];
   if(full){steps.push(st(db,'UPDATE entitlements SET revoked_at=? WHERE order_id=? AND revoked_at IS NULL',at,id));steps.push(st(db,"UPDATE messages SET wrapping='classic' WHERE id=? AND calendar_id=?",id,order.calendar_id));steps.push(st(db,"UPDATE calendars SET theme='classic' WHERE id=? AND theme=? AND NOT EXISTS (SELECT 1 FROM entitlements WHERE calendar_id=? AND sku=? AND revoked_at IS NULL)",order.calendar_id,themeMap[order.sku]||'__none__',order.calendar_id,order.sku))}
-  steps.push(st(db,'INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?)',eventKey,'test',at,'handled'));
+  steps.push(st(db,'INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?)',eventKey,mode,at,'handled'));
   await db.batch(steps);return new Response('OK');
  }
- if(!matchesCompleted(event,order)||!(await verifySandboxPayment(env,event)))return new Response('Payment not verified',{status:409});
+ if(!matchesCompleted(event,order)||!(await verifyProviderPayment(env,event,mode)))return new Response('Payment not verified',{status:409});
  const at=Date.now(),target=JSON.parse(order.target_json),isGift=giftSkus.has(order.sku);
  if(order.provider_payment&&order.provider_payment!==data.paymentId)return new Response('Unexpected second payment',{status:409});
  const steps=[st(db,"UPDATE orders SET payment_state='paid',provider_payment=?,provider_order=?,charged_cents=? WHERE id=? AND payment_state='pending'",data.paymentId,data.orderId,cents(data.chargedAmount),id)];
@@ -72,7 +78,7 @@ export async function handleSandboxWebhook({db,env,request}){
  }
  steps.push(st(db,"UPDATE orders SET fulfillment_state=CASE WHEN EXISTS(SELECT 1 FROM entitlements WHERE order_id=?) THEN 'fulfilled' ELSE 'refund_required' END WHERE id=? AND payment_state='paid' AND fulfillment_state='pending'",id,id));
  steps.push(st(db,"INSERT OR IGNORE INTO fulfillment_jobs(order_id,next_attempt,state) SELECT id,?,fulfillment_state FROM orders WHERE id=? AND payment_state='paid'",at,id));
- steps.push(st(db,"INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?)",eventKey,'test',at,'handled'));
+ steps.push(st(db,"INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?)",eventKey,mode,at,'handled'));
  await db.batch(steps);
  return new Response('OK',{status:200});
 }

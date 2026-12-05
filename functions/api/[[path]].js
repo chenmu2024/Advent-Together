@@ -1,6 +1,6 @@
 import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
-import {sandboxReady,startSandboxCheckout,handleSandboxWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
+import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {verifyTurnstile} from '../../shared/turnstile.mjs';
 const ttl=365*24*60*60*1000;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -30,10 +30,10 @@ async function getCalendar(db,id){if(!validId(id))return null;return stmt(db,'SE
 function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode,timezone:c.timezone,start_date:c.start_date,days:c.days,multi:!!c.multi,relationship:c.relationship,expires_at:c.expires_at}}
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
- if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),paymentsEnabled:false,sandboxEnabled:sandboxReady(env),devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
- if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:false});
+ if(path==='config'&&method==='GET')return ok({turnstileSiteKey:env.TURNSTILE_SITE_KEY||'',turnstileConfigured:!!(env.TURNSTILE_SITE_KEY&&typeof env.TURNSTILE_SECRET==='string'&&env.TURNSTILE_SECRET.trim()),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:env.ALLOW_UNPROTECTED_DEV==='true'});
+ if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
  if(!db)return err('Calendar service has not been configured.',503);
- if(path==='webhooks/waffo/test'&&method==='POST'){try{return await handleSandboxWebhook({db,env,request})}catch{return err('Webhook processing unavailable',503)}}
+ if(/^webhooks\/waffo\/(test|prod)$/.test(path)&&method==='POST'){try{return await handlePaymentWebhook({db,env,request,mode:path.split('/').at(-1)})}catch{return err('Webhook processing unavailable',503)}}
  try{
  let guest=await session(db,request),newCookie,recovery;
  let b={};
@@ -56,12 +56,12 @@ export async function onRequest({request,env,params}){
  if(path==='my'&&method==='GET'){if(!guest)return ok({calendars:[]});const rows=await stmt(db,'SELECT id,name,theme,start_date,days,expires_at FROM calendars WHERE owner_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 100',guest,now()).all();return ok({calendars:rows.results})}
  if(path==='orders'&&method==='GET'){if(!guest)return ok({orders:[]});const rows=await stmt(db,'SELECT id,sku,amount_cents,currency,payment_state,fulfillment_state,created_at FROM orders WHERE buyer_id=? ORDER BY created_at DESC LIMIT 100',guest).all();return ok({orders:rows.results})}
  if(path==='checkout'&&method==='POST'){
-  if(!sandboxReady(env))return err('Purchases are not enabled. You can still send a free gift.',503);
+  if(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true')return err('Purchases are not enabled. You can still send a free gift.',503);
   {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
   const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
-  const r=await startSandboxCheckout({db,env,guest,calendar,body:b,origin:u.origin,token,hash});
+  let r;try{r=await startCheckout({db,env,guest,calendar,body:b,origin:u.origin,token,hash})}catch(e){return ok({error:'Checkout is temporarily unavailable or this product is already owned. No new charge has been requested by this page.'},409,newCookie)}
   return ok({...r,guestRecovery:recovery},201,newCookie);
  }
  if(path==='order-recover'&&method==='POST'){
@@ -73,6 +73,7 @@ export async function onRequest({request,env,params}){
  }
  if(path.startsWith('webhooks/'))return err('Payment integration not configured',503);
  if(path==='create'&&method==='POST'){
+  if(env.PAUSE_NEW_CALENDARS==='true')return err('New calendars are temporarily paused. Existing calendars still work.',503);
   {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'create-ip',30)))return err('Too many requests',429);
   const name=clean(b.name,60),theme=b.theme,mode=b.mode,timezone=clean(b.timezone,80);
@@ -91,7 +92,7 @@ export async function onRequest({request,env,params}){
  const c=await getCalendar(db,id);if(!c)return err('Calendar not found or expired',404);
  const owner=guest===c.owner_id;
  if(method==='GET'&&!action){
-  const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL AND hidden=0 GROUP BY door',id).all();
+  const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL GROUP BY door',id).all();
   const owned=owner?Array.from(await ownedSkus(db,id)):[];
   return ok({calendar:publicCalendar(c),owner,owned,counts:count.results,today:dayAt(c.timezone),unlocked:Array.from({length:c.days},(_,i)=>isUnlocked(c,i))});
  }
@@ -113,9 +114,10 @@ export async function onRequest({request,env,params}){
   const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok({messages:rows.results});
  }
  if(method==='POST'&&action==='message'){
+  if(owner)return err('Use the friend invitation with a separate guest identity to send wishes.',403);
   {const failure=await challenge(env,b,request);if(failure)return failure;}
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'message-ip',60)))return err('Too many requests',429);
-  const door=Number(b.door),body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
+  const door=typeof b.door==='number'?b.door:NaN,body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
   if(!Number.isInteger(door)||door<0||door>=c.days||!body)return err('Choose a door and write a message');
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   if(!(await rate(db,guest,'message',40)))return err('Too many messages',429);
