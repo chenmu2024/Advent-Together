@@ -62,9 +62,11 @@ export async function auditMerchantCatalog(env){
  if(env.WAFFO_STORE_ID!==APPROVED_STORE)return fail('WAFFO_STORE_ID_MISSING_OR_MISMATCH');
  if(!/^MER_[A-Za-z0-9]+$/.test(env.WAFFO_MERCHANT_ID||''))return fail('WAFFO_MERCHANT_ID_MISSING_OR_INVALID');
  if(typeof env.WAFFO_PRIVATE_KEY!=='string'||!env.WAFFO_PRIVATE_KEY.trim())return fail('WAFFO_PRIVATE_KEY_MISSING');
- let client;try{client=new WaffoPancake({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
- let result;try{result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}})}catch{return fail('PROVIDER_REQUEST_FAILED')}
- if(result.errors?.length)return fail('PROVIDER_GRAPHQL_REJECTED');
+ let reached=false,httpStatus=0;
+ const transport=async(url,opts)=>{if(new URL(url).origin!=='https://api.waffo.ai')throw Error('Unexpected provider host');reached=true;const res=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});httpStatus=res.status;return res};
+ let client;try{client=new WaffoPancake({merchantId:env.WAFFO_MERCHANT_ID,privateKey:env.WAFFO_PRIVATE_KEY,fetch:transport})}catch{return fail('SDK_KEY_INITIALIZATION_FAILED')}
+ let result;try{result=await client.graphql.query({query:'query ($id: String!) { store(id: $id) { id onetimeProducts { id name status prices { currency priceInfo { amount } } } } }',variables:{id:APPROVED_STORE}})}catch{ return {...fail(!reached?'SDK_SIGNING_OR_VALIDATION_FAILED':httpStatus?'PROVIDER_RESPONSE_PARSE_FAILED':'PROVIDER_NETWORK_FAILED'),httpStatus}; }
+ if(result.errors?.length)return {...fail('PROVIDER_GRAPHQL_REJECTED'),httpStatus};
  if(result.data?.store?.id!==APPROVED_STORE)return fail('PROVIDER_STORE_NOT_FOUND');
  try{return matchMerchantCatalog(result.data.store)}catch{return fail('PROVIDER_CATALOG_FORMAT_INVALID')}
 }

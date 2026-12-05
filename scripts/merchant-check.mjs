@@ -8,7 +8,7 @@ assert.equal(c.paymentsEnabled,false,'Unexpected live checkout enabled during on
 const status=await get('/api/ops/status');assert.equal(status.status,200,'Cloudflare OPS_SECRET authentication or database failed');assert.equal((await status.json()).ok,true);console.log('OPS authorization and D1 status: OK');
 const r=await get('/api/ops/merchant-catalog');console.log('Merchant catalog HTTP: '+r.status);
 assert.equal(r.status,200,'Check deployment and production Waffo credentials');
-const result=await r.json();if(typeof result.reason==='string'&&/^[A-Z_]+$/.test(result.reason))console.log('Merchant diagnostic: '+result.reason);for(const i of result.issues||[])console.log('Catalog issue: '+i.sku+' '+i.reason);
+const result=await r.json();if(typeof result.reason==='string'&&/^[A-Z_]+$/.test(result.reason))console.log('Merchant diagnostic: '+result.reason);if(Number.isInteger(result.httpStatus))console.log('Provider HTTP status: '+result.httpStatus);for(const i of result.issues||[])console.log('Catalog issue: '+i.sku+' '+i.reason);
 assert.equal(result.ok,true,'Merchant catalog incomplete');
 const expected=products.filter(p=>!p.disabled);
 assert.equal(Object.keys(result.mapping).length,expected.length);for(const p of expected)assert.match(result.mapping[p.sku],/^PROD_[A-Za-z0-9]+$/);
