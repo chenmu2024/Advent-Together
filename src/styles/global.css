@@ -38,3 +38,5 @@
 .door.paid-door{background:linear-gradient(145deg,var(--door-gift-light),var(--door-gift-dark) 58%);border:1px solid var(--door-gift-light);color:#fff}.paid-door .door-icon,.paid-door .door-label,.paid-door small{color:#fff;text-shadow:0 1px 4px #132020}.collection-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:16px 0}.collection-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;min-width:0}.collection-tile svg{width:100%;max-width:160px}.collection-tile[aria-pressed=true]{outline:2px solid var(--evergreen)}.collection-tile small{overflow-wrap:anywhere}
 
 .gift-thanks{margin:14px 0 0;padding-top:12px;border-top:1px solid #d8c8ab}.received-reaction{display:block;color:#27674d;font-weight:600;margin-top:5px}.gift-thanks button{min-height:44px}.gift-thanks p{font-size:.8rem}
+
+.effect-globe .gift-interaction.activated .gift-sparks{animation:globe-snow 1.6s ease-out both}.gift-card-download{margin-top:10px}.gift-card-download button{min-height:44px}@media(prefers-reduced-motion:reduce){.effect-globe .gift-interaction.activated .gift-sparks{animation:none!important}}

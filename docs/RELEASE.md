@@ -85,3 +85,5 @@ Owner-only collection uses current paid/refund-review fulfilled orders, unrevoke
 
 ### Gift V2 — optional private thanks
 Migration 0005 creates a single constrained reaction per message. Only the calendar owner may react to an unlocked visible note; only its original sender sees the response on their own note list. Without the table, existing checkout, gift opening and free wishes remain compatible. Apply and verify the migration on the existing production D1 before claiming reactions are live. No new database or service.
+
+Gift-card export now rasterizes the original SVG gift illustration locally into a privacy-safe PNG (1080×1350, or 2160×2700 for Signature). Product SEO answer text explains tiers, actual prices and private collection. Read-only ops/gift-schema exposes only schema availability to authorized operators. Reaction migration 0005 is additive and not automatically applied by Pages deployment.
