@@ -1,17 +1,22 @@
-# Advent Together — V4.1 implementation work
-Static Astro + React UI, one D1 and Pages Functions. No ads, subscriptions, runtime AI, uploaded media or extra cloud services. All art in this repository is original SVG/CSS drawn for this project.
+# Advent Calendar for Friends — production V4.1
 
-## Local
-Node 22+. npm install; npm test; npm run build. For backend integration use Wrangler Pages dev, with a local D1 binding and apply both migrations in order. Browser writes use same-origin JSON, bounded request bodies, and server-side rate limits in both environments. The regular Astro dev server previews the UI; dynamic API requires Pages Functions.
+Official site: https://adventcalendarforfriends.online/
+Support: contact@adventcalendarforfriends.online
 
-## Cloudflare Pages
-Connect this repo, branch main, build command npm run build, output dist, Node 22. Create one D1 database named advent-together, bind as DB, execute both migrations in order in that database. No Turnstile widget or keys are required for the current release. Keep PAYMENTS_ENABLED=false. When domain and all release gates pass, set SITE_URL to https://your-domain and PUBLIC_RELEASE_INDEX=true, rebuild. Until then static pages explicitly noindex. See the current release instructions before enabling sales. Do not store keys in Git.
+Static Astro with a native creator and React for interactive calendar/gift views, Cloudflare Pages Functions and one production D1. No ads, subscriptions, runtime AI, uploads or additional paid infrastructure. Original local SVG/CSS artwork.
 
-## Release status
-Working implementation code: date presets, timezone check, database-backed guest creation/recovery, invitations, message submission/edit/withdraw, owner-only date reveal, hide/delete, themes, local poster/card/ICS, countdowns, catalog preview, 36 static route entries (invitation template rewritten from /c/:code).
-Not a complete V4.1 production release. Production Waffo checkout/webhook fail closed unless all explicit release configuration gates are present. No merchant or provider transaction is configured. Product catalog is a preview, not live sales. Premium checkout, order recovery, QR and keepsake print/export code is implemented; provider acceptance, approved wallets, complete reconciliation, capacity monitoring, complaint handling and real-device testing remain release gates. Legal and support pages explicitly marked draft where appropriate. Use actual official Waffo SDK/API documentation and approved merchant IDs before enabling checkout. Never simulate payment success in production.
+## Current production status (2026-12-06)
+- Public release is indexable; 27 public sitemap pages and 36 route templates, with private routes excluded.
+- Core calendars and classic messages are free. No interactive CAPTCHA; same-origin JSON, bounded requests and server-side rate limits protect writes.
+- Waffo Pancake production sales are enabled for 18 approved one-time products. The verified $1.99 Golden Star live purchase, delivery and full refund are recorded in docs/RELEASE.md. This is not evidence of bank settlement or live acceptance of every payment method.
+- Three Magic Stars products remain disabled pending explicit provider approval.
+- Preview/sandbox has separate credentials and isolated test D1. Production keys must not be used there.
+- Real device, verified crawler/IP, account capacity and payout/dispute checks remain external operational tasks.
 
-## Isolated Waffo sandbox (not production)
-Apply both migrations in order. The repository includes an SDK-backed sandbox checkout and verified event handler at /api/webhooks/waffo/test. Only an isolated test deployment/database may set APP_ENV=test, WAFFO_SANDBOX_ENABLED=true, WAFFO_TEST_MERCHANT_ID, WAFFO_TEST_PRIVATE_KEY (secret), WAFFO_TEST_STORE_ID and WAFFO_TEST_PRODUCTS (JSON of approved SKU→test product ID). Use test credentials and products only; never enter real payment data in the sandbox. Direct gifts can be test-purchased from a friend's calendar. Production payments remain disabled by default. The live adapter requires separate explicit acceptance, approved mappings, merchant credentials and operations configuration; see docs/RELEASE.md. No test store, keys, test payment or real fulfillment has been verified yet. Premium owner/gifting checkout UI, full reconciliation and refund/chargeback edge-case acceptance are outstanding. Configure real customer support and review policies before launch. The public preview does not expose test checkout unless expressly configured.
+## Local development
+Node 22+. Run `npm install`, `npm test`, `npm run build`. The repository currently has no committed dependency lockfile; do not switch to npm ci until an actual generated and reviewed lockfile is present. For backend integration use Wrangler Pages dev with a local D1 and apply the migrations in numeric order. Never use production customer records in local tests.
 
-See [Release and operations](docs/RELEASE.md) for current setup, optional migration 0003, and remaining external gates.
+## Deployment and operations
+The existing Cloudflare Pages project uses main, build command `npm run build`, output dist, Node 22, and existing D1 binding DB. Do not create another production database. Apply additive migrations to the existing database only after reviewing schema/backup; do not reinitialize it. The primary domain and production index defaults are in shared/site.mjs. Never commit secrets. Use the current production settings in wrangler.toml and encrypted Cloudflare secrets; do not follow obsolete disabled-payment instructions from early development.
+
+Use [current operations guide](docs/OPERATIONS-CURRENT.md) for incident switches, external acceptance and environment separation. [Release history](docs/RELEASE.md) contains chronological evidence, not a replacement for current settings. [SEO audit](docs/SEO-AUDIT.md) records search configuration and remaining dashboard checks.
