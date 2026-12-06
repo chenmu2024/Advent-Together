@@ -1,7 +1,9 @@
 export const freeThemes=['classic','winter','gingerbread','sugar','aurora','nordic'];
 export const themeNames={classic:'Classic Christmas',winter:'Winter Village',gingerbread:'Gingerbread Land',sugar:'Sugar Wonderland',aurora:'Northern Lights',nordic:'Nordic Christmas',gold:'Golden Calendar',crystal:'Crystal Palace',village:'Christmas Village',royal:'Royal Edition'};
+const formatters=new Map();
 export function dayAt(timezone, date=new Date()){
- const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date).map(x=>[x.type,x.value]));
+ let formatter=formatters.get(timezone);if(!formatter){formatter=new Intl.DateTimeFormat('en-US',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'});if(formatters.size>=32)formatters.delete(formatters.keys().next().value);formatters.set(timezone,formatter)}
+ const p=Object.fromEntries(formatter.formatToParts(date).map(x=>[x.type,x.value]));
  return p.year+'-'+p.month+'-'+p.day;
 }
 export function addDays(date,n){ const d=new Date(date+'T00:00:00Z'); if(!Number.isFinite(d.getTime()) || d.toISOString().slice(0,10)!==date)throw Error('Invalid date');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}

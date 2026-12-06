@@ -59,3 +59,5 @@ const schema=await get('/api/ops/gift-schema');if(schema.ok){const data=await sc
 assert.equal(catalog.products.filter(p=>p.sku.startsWith('GIFT')).length,12);console.log('Production gift catalog: exactly 12 approved gifts.');
 
 assert.equal(funnel.giftStats?.length,12,'V3.1 gift cohort endpoint not deployed');console.log('Gift cohort stats: 12 SKUs; optional event storage '+(funnel.optional.schemaAvailable?'available':'not installed')+'; enabled '+funnel.optional.enabled+'.');
+
+let finance;for(let i=0;i<18;i++){const r=await get('/api/ops/finance');if(r.ok){finance=await r.json();break}if(r.status!==404)throw Error('Finance HTTP '+r.status);await new Promise(r=>setTimeout(r,5000))}assert.equal(finance?.ok,true);assert.equal(finance.actualNetIncomeCents,null);const review=await get('/api/ops/order-review');assert.equal(review.status,200);const queue=await review.json();assert.ok(Array.isArray(queue.orders));console.log('Finance and order-review endpoints available; fee/settlement evidence required. Review records '+queue.orders.length+' (no IDs logged).');

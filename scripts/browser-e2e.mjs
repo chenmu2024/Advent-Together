@@ -35,6 +35,9 @@ try{
  await p.getByRole('link',{name:'Open my calendar'}).click();
  await p.getByText('YOUR PRIVATE CALENDAR').waitFor();await p.getByLabel('Maximum dates per friend').fill('4');await p.getByRole('button',{name:'Save settings'}).click();await p.getByText('Settings saved.').waitFor();
  const management=p.url();
+ const share=p.locator('.share').first();for(const [label,host] of [['WhatsApp','wa.me'],['Facebook','www.facebook.com']]){const u=new URL(await share.getByRole('link',{name:label,exact:true}).getAttribute('href'));assert.equal(u.hostname,host);assert.ok(decodeURIComponent(u.search).includes(path));assert.ok(!decodeURIComponent(u.search).includes('/recover'));}
+ await share.getByRole('button',{name:'Invitation QR'}).click();await share.getByRole('img',{name:'Invitation QR code'}).waitFor();assert.match(await share.getByRole('img',{name:'Invitation QR code'}).getAttribute('src'),/^data:image\/png/);
+ const storyDownload=p.waitForEvent('download');await share.getByRole('button',{name:'Download Story',exact:true}).click();assert.match((await storyDownload).suggestedFilename(),/^advent-invitation\.png$/);
  await p.getByRole('link',{name:'Preview as a friend'}).click();
  await p.getByText('Friend preview · Your own calendar').waitFor();
  await p.getByRole('button',{name:/Door 1, empty/}).click();
@@ -85,6 +88,7 @@ try{
  console.log(engine+' all 12 actual PNG exports verified using a local UI collection fixture');
  await g.goto(origin+'/christmas-messages-for-friends/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Tone').selectOption('funny');await g.getByLabel('Recipient (optional)').fill('Casey');await g.getByRole('button',{name:'Generate a wish'}).click();assert.match(await g.getByLabel('Editable wish').inputValue(),/^Casey,/);
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();
+ for(const width of [360,390,430]){await g.setViewportSize({width,height:844});for(const page of ['/','/gift-shop/','/demo/']){await g.goto(origin+page);await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),page+' overflow at '+width)}}await g.emulateMedia({reducedMotion:'reduce'});await g.goto(origin+'/demo/');await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();console.log(engine+' 360/390/430px and reduced-motion public layout; invitation QR, Story and external share URLs verified');
  fs.mkdirSync('test-artifacts',{recursive:true});
  await p.screenshot({path:'test-artifacts/'+engine+'-owner-desktop.png',fullPage:true});
  await g.screenshot({path:'test-artifacts/'+engine+'-demo-mobile.png',fullPage:true});

@@ -109,3 +109,6 @@ Classic note edit/withdrawal now uses a database-clock conditional update (owner
 
 ### Final closeout — operations and finance
 Added authorized read-only exception queue and financial cohort report, environment-scoped stale session diagnostics, capacity/stop flags and safe summary logs in scheduled checks. No automated refunds or unverifiable payment-state transitions, and no fake net-income figures. Actual fee, tax, chargeback and payout reconciliation requires merchant statements; account-wide remaining quota requires Cloudflare analytics.
+
+### Mobile performance follow-up
+Initial production mobile Lighthouse 12.8.2 run 47599518941: home 84/100 (LCP 1765 ms, CLS 0, TBT 596 ms), gift-shop 100 (1486 ms, 0, 0), demo 86 (1491 ms, CLS .266, TBT 8 ms). Demo fixture now renders consistently at static-build and hydration time to remove insertion shift; memoized creation date range and bounded Intl formatter cache reduce repeat computation. Public mobile viewport and actual Story/QR/share-link regression expanded. Re-run Lighthouse for the updated deployment; do not treat lab TBT as field INP or browser emulation as physical-device evidence.
