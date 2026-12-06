@@ -57,3 +57,5 @@ assert.equal(funnel?.ok,true,'Aggregate reporting not deployed');assert.equal(fu
 const schema=await get('/api/ops/gift-schema');if(schema.ok){const data=await schema.json();console.log('Production gift reaction schema available: '+data.reactionsAvailable)}else console.log('Gift schema check HTTP '+schema.status+'; verify migration separately.');
 // Read-only gift release verification; no new live order.
 assert.equal(catalog.products.filter(p=>p.sku.startsWith('GIFT')).length,12);console.log('Production gift catalog: exactly 12 approved gifts.');
+
+assert.equal(funnel.giftStats?.length,12,'V3.1 gift cohort endpoint not deployed');console.log('Gift cohort stats: 12 SKUs; optional event storage '+(funnel.optional.schemaAvailable?'available':'not installed')+'; enabled '+funnel.optional.enabled+'.');

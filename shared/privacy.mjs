@@ -1,7 +1,7 @@
 export const privacySections=[
   [
     "Privacy Policy — information we handle",
-    "Advent Calendar for Friends processes information needed to operate shared holiday calendars: nicknames, calendar settings, chosen dates, wishes and messages, guest identifiers, session information, recovery-code hashes, content reports and support correspondence. Network information, including IP addresses or derived identifiers, may be processed for security and rate limiting. Optional usage measurements, when enabled, use limited event information rather than message text. Please avoid including sensitive personal information in your calendar or messages."
+    "Advent Calendar for Friends processes information needed to operate shared holiday calendars: nicknames, calendar settings, chosen dates, wishes and messages, guest identifiers, session information, recovery-code hashes, content reports and support correspondence. Network information, including IP addresses or derived identifiers, may be processed for security and rate limiting. Optional usage measurements are off unless you opt in on your browser and the feature is available. They use limited event type, product SKU or general source, day and a hashed random per-session event key for deduplication, not message text, names, invitation identifiers or payment details. Counts are retained for up to 90 days and are not unique-person tracking. Turn the preference off at any time; ordinary security rate limits remain independent. Please avoid including sensitive personal information in your calendar or messages."
   ],
   [
     "How we use information",

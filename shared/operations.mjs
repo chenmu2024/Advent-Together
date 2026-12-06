@@ -1,3 +1,4 @@
+import {gifts} from './catalog.mjs';
 import {reactionSchema} from './gift-reactions.mjs';
 import {auditMerchantCatalog} from './waffo.mjs';
 import {auditLiveReadiness} from './live-readiness.mjs';
@@ -9,6 +10,7 @@ async function authorized(request,env){
  const enc=new TextEncoder(),digest=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(t)));
  const [a,b]=await Promise.all([digest(value.slice(7)),digest(env.OPS_SECRET)]);let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];return diff===0;
 }
+export async function metricsSchema(db){try{return !!(await st(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='metric_events'").first())}catch{return false}}
 const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex'}});
 export async function operations({db,env,request,path}){
  if(!await authorized(request,env))return response({error:'Not found'},404);
@@ -29,8 +31,10 @@ export async function operations({db,env,request,path}){
   const since=at-7*day;
   const counts=await st(db,"SELECT (SELECT COUNT(*) FROM calendars WHERE created_at>=?) AS calendars_created,(SELECT COUNT(*) FROM messages WHERE created_at>=?) AS wishes_created,(SELECT COUNT(*) FROM orders WHERE environment=? AND created_at>=?) AS checkout_orders,(SELECT COUNT(*) FROM orders WHERE environment=? AND created_at>=? AND provider_session IS NOT NULL) AS provider_sessions,(SELECT COUNT(*) FROM orders WHERE environment=? AND created_at>=? AND payment_state IN ('paid','refunded','refund_review')) AS verified_paid,(SELECT COUNT(*) FROM orders WHERE environment=? AND created_at>=? AND fulfillment_state='fulfilled') AS historically_fulfilled,(SELECT COUNT(*) FROM orders WHERE environment=? AND created_at>=? AND payment_state='refunded') AS fully_refunded",since,since,env.APP_ENV, since,env.APP_ENV,since,env.APP_ENV,since,env.APP_ENV,since,env.APP_ENV,since).first();
   let optional={enabled:env.METRICS_ENABLED==='true',schemaAvailable:false,events:[]};
-  try{const exists=await st(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='metric_events'").first();optional.schemaAvailable=!!exists;if(exists&&optional.enabled){const r=await st(db,'SELECT event_type,source,COUNT(*) AS count FROM metric_events WHERE day>=? GROUP BY event_type,source',new Date(since).toISOString().slice(0,10)).all();optional.events=r.results;}}catch{optional.schemaAvailable=false}
-  return response({ok:true,windowDays:7,definition:'Creation cohorts; records, not unique people or causal conversion rates.',counts,optional});
+  try{const exists=await metricsSchema(db);optional.schemaAvailable=!!exists;if(exists&&optional.enabled){const r=await st(db,'SELECT event_type,source,COUNT(*) AS count FROM metric_events WHERE day>=? GROUP BY event_type,source',new Date(since).toISOString().slice(0,10)).all();optional.events=r.results;}}catch{optional.schemaAvailable=false}
+  const orderRows=await st(db,"SELECT sku,COUNT(*) AS orders,SUM(CASE WHEN provider_session IS NOT NULL THEN 1 ELSE 0 END) AS sessions,SUM(CASE WHEN payment_state IN ('paid','refunded','refund_review') THEN 1 ELSE 0 END) AS verified_paid,SUM(CASE WHEN payment_state='paid' AND fulfillment_state='fulfilled' THEN 1 ELSE 0 END) AS currently_paid_delivered,SUM(CASE WHEN payment_state='refunded' THEN 1 ELSE 0 END) AS refunded FROM orders WHERE environment=? AND created_at>=? AND sku LIKE 'GIFT%' GROUP BY sku",env.APP_ENV||'prod',since).all();
+  const giftStats=gifts.map(g=>{const o=orderRows.results.find(r=>r.sku===g.sku)||{};const n=event=>optional.events.find(r=>r.event_type===event&&r.source===g.sku)?.count||0;return {sku:g.sku,selected:optional.enabled&&optional.schemaAvailable?n('gift_selected'):null,previewed:optional.enabled&&optional.schemaAvailable?n('gift_previewed'):null,orders:Number(o.orders||0),sessions:Number(o.sessions||0),verifiedPaid:Number(o.verified_paid||0),currentlyPaidDelivered:Number(o.currently_paid_delivered||0),refunded:Number(o.refunded||0)}});
+  return response({ok:true,windowDays:7,definition:'Creation cohorts; records, not unique people or causal conversion rates.',counts,optional,giftStats,measurementNote:'Optional opt-in events use per-session per-event/product random keys; order cohorts are authoritative and independent. Do not divide these counts into a unique-person conversion rate.'});
  }
  if(path==='ops/gift-schema'&&request.method==='GET')return response({ok:true,reactionsAvailable:await reactionSchema(db)});
  if(path==='ops/status'&&request.method==='GET'){
@@ -51,14 +55,16 @@ export async function operations({db,env,request,path}){
     st(db,"UPDATE orders SET target_json='{}' WHERE id IN (SELECT o.id FROM orders o JOIN calendars c ON c.id=o.calendar_id WHERE (c.expires_at<=? OR c.deleted_at IS NOT NULL) AND o.target_json!='{}' AND (o.fulfillment_state='fulfilled' OR o.payment_state='refunded') LIMIT 250)",at)
   ]);
   if(await reactionSchema(db))await st(db,'DELETE FROM gift_reactions WHERE message_id IN (SELECT r.message_id FROM gift_reactions r JOIN messages m ON m.id=r.message_id JOIN calendars c ON c.id=m.calendar_id WHERE m.deleted_at IS NOT NULL OR c.deleted_at IS NOT NULL OR c.expires_at<=? LIMIT 250)',at).run();
-  if(env.METRICS_ENABLED==='true')await st(db,'DELETE FROM metric_events WHERE day<?',new Date(at-90*day).toISOString().slice(0,10)).run();
+  if(env.METRICS_ENABLED==='true'&&await metricsSchema(db))await st(db,'DELETE FROM metric_events WHERE day<?',new Date(at-90*day).toISOString().slice(0,10)).run();
   return response({ok:true,changes:batch.map(x=>Number(x?.meta?.changes||0))});
  }
  return response({error:'Not found'},404);
 }
-export const metricTypes=new Set(['share_clicked','invite_visited','gift_previewed','referred_calendar_created','door_opened']);
+export const metricTypes=new Set(['share_clicked','invite_visited','gift_previewed','gift_selected','referred_calendar_created','door_opened']);
 export async function recordMetric(db,env,b,hash){
  if(env.METRICS_ENABLED!=='true'||!metricTypes.has(b.event)||typeof b.key!=='string'||!/^[a-f0-9]{48}$/.test(b.key))return false;
- const day=new Date().toISOString().slice(0,10),source=['invite','direct','story','qr'].includes(b.source)?b.source:'direct';
- await st(db,'INSERT OR IGNORE INTO metric_events(event_key,event_type,day,source) VALUES(?,?,?,?)',await hash(b.key+':'+day),b.event,day,source).run();return true;
+ if(!await metricsSchema(db))return false;
+ const isGift=gifts.some(g=>g.sku===b.source),giftEvent=['gift_selected','gift_previewed'].includes(b.event);if(b.event==='gift_selected'&&!isGift)return false;
+ const day=new Date().toISOString().slice(0,10),source=giftEvent&&isGift?b.source:['invite','direct','story','qr'].includes(b.source)?b.source:'direct';
+ await st(db,'INSERT OR IGNORE INTO metric_events(event_key,event_type,day,source) VALUES(?,?,?,?)',await hash(b.key+':'+day+':'+source),b.event,day,source).run();return true;
 }

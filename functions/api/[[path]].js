@@ -6,7 +6,7 @@ import {RESERVATION_MS,datedQuotaSQL,datedQuotaArgs} from '../../shared/gift-quo
 import {reactionSchema,decorateReactions} from '../../shared/gift-reactions.mjs';
 import {giftReactions} from '../../shared/gift-experience.mjs';
 import {readCollection,giftDoorStyles} from '../../shared/gift-collection.mjs';
-import {operations,recordMetric} from '../../shared/operations.mjs';
+import {operations,recordMetric,metricsSchema} from '../../shared/operations.mjs';
 const MAX_JSON_BYTES=12000;
 async function readJsonBody(request){
  const declared=Number(request.headers.get('Content-Length')||0);
@@ -49,7 +49,7 @@ function publicCalendar(c){return {id:c.id,name:c.name,theme:c.theme,mode:c.mode
 export async function onRequest({request,env,params}){
  const u=new URL(request.url),path=Array.isArray(params.path)?params.path.join('/'):String(params.path||''),db=env.DB,method=request.method;
  if(env.APP_ENV==='test'&&(u.origin!==TEST_ORIGIN||!await testDbVerified(db)))return err('Isolated test database or hostname not verified',503);
- if(path==='config'&&method==='GET')return ok({humanVerificationRequired:false,abuseProtection:'rate-limits',metricsEnabled:env.METRICS_ENABLED==='true',paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',pilotEnabled:false,sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:false});
+ if(path==='config'&&method==='GET')return ok({humanVerificationRequired:false,abuseProtection:'rate-limits',metricsEnabled:env.METRICS_ENABLED==='true'&&await metricsSchema(db),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true',pilotEnabled:false,sandboxEnabled:sandboxReady(env)&&env.PAUSE_NEW_ORDERS!=='true',devMode:false});
  if(path==='products'&&method==='GET')return ok({products:products.filter(p=>!p.disabled),paymentsEnabled:liveReady(env)&&env.PAUSE_NEW_ORDERS!=='true'});
  if(path.startsWith('ops/')){try{return await operations({db,env,request,path})}catch{return err('Operations unavailable',503)}}
  if(!db)return err('Calendar service has not been configured.',503);
@@ -62,7 +62,7 @@ export async function onRequest({request,env,params}){
   if(request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return err('JSON required',415);
   const parsed=await readJsonBody(request);if(parsed.error)return err(parsed.error,parsed.status);b=parsed.body;
   // Disabled optional analytics must not consume D1 write quota.
-  if(path==='metric'&&env.METRICS_ENABLED!=='true')return ok({recorded:false});
+  if(path==='metric'&&(env.METRICS_ENABLED!=='true'||!await metricsSchema(db)))return ok({recorded:false});
   // All browser writes: IP cap before per-action caps. Signed webhooks and authenticated ops use separate paths.
   const ip=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
   if(!(await rate(db,ip,'write-ip',120)))return err('Too many requests. Please try again later.',429);
