@@ -1,5 +1,7 @@
 const valid=id=>typeof id==='string'&&/^[a-f0-9]{48}$/.test(id);
-export function invitationPath(id){if(!valid(id))throw Error('Invalid calendar ID');return '/c/'+id}
+export function invitationPath(id,door=null){if(!valid(id))throw Error('Invalid calendar ID');if(door!==null&&(!Number.isInteger(door)||door<0||door>30))throw Error('Invalid invitation door');return '/c/'+id+(door===null?'':'?door='+(door+1))}
+// A requested door is only a visitor-facing hint, never an authorization grant.
+export function invitationDoor(search,days){const values=new URLSearchParams(search).getAll('door');if(values.length!==1||!/^([1-9]|[12][0-9]|3[01])$/.test(values[0]))return null;const i=Number(values[0])-1;return Number.isInteger(days)&&i<days?i:null}
 export function managementPath(id){if(!valid(id))throw Error('Invalid calendar ID');return '/my-calendar/?id='+id}
 export function calendarLocation(pathname,search=''){const p=new URLSearchParams(search);const pathId=pathname.match(/^\/c\/([a-f0-9]{48})\/?$/)?.[1];const id=pathId||p.get('id');return {id:valid(id)?id:null,friend:!!pathId||/^\/c\/?$/.test(pathname)||p.get('view')==='friend'}}
 export function calendarView({owner,friend,demo=false}){return demo?'owner':friend?(owner?'preview':'guest'):owner?'owner':'unauthorized'}
