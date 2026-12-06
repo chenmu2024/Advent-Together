@@ -3,17 +3,22 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/crawl-audit.mjs','.github/workflows/crawl-audit.yml','public/_headers','src/lib/search-content.mjs','src/lib/seo.mjs','src/lib/routes.mjs','src/lib/answers.mjs','src/pages/**','src/layouts/**']
+    paths: ['scripts/crawl-audit.mjs','.github/workflows/crawl-audit.yml','public/_headers','src/lib/search-content.mjs','src/lib/seo.mjs','src/lib/routes.mjs','src/lib/answers.mjs','src/lib/editorial.mjs','scripts/build.mjs','src/pages/**','src/layouts/**']
+concurrency:
+  group: production-crawl-audit
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   audit:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Verify public production crawlability
         run: node scripts/crawl-audit.mjs
