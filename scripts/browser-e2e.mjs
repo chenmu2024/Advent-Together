@@ -33,7 +33,7 @@ try{
  const path=await p.getByRole('link',{name:'Preview as a friend'}).getAttribute('href');
  assert.match(path,/^\/c\/[a-f0-9]{48}$/);
  await p.getByRole('link',{name:'Open my calendar'}).click();
- await p.getByText('YOUR PRIVATE CALENDAR').waitFor();await p.getByLabel('Maximum dates per friend').fill('4');await p.getByRole('button',{name:'Save settings'}).click();await p.getByText('Settings saved.').waitFor();
+ await p.getByText('✦ YOUR PRIVATE CALENDAR',{exact:true}).waitFor();await p.getByLabel('Maximum dates per friend').fill('4');await p.getByRole('button',{name:'Save settings'}).click();await p.getByText('Settings saved.').waitFor();
  const management=p.url();
  const share=p.locator('.share').first();for(const [label,host] of [['WhatsApp','wa.me'],['Facebook','www.facebook.com']]){const u=new URL(await share.getByRole('link',{name:label,exact:true}).getAttribute('href'));assert.equal(u.hostname,host);assert.ok(decodeURIComponent(u.search).includes(path));assert.ok(!decodeURIComponent(u.search).includes('/recover'));}
  await share.getByRole('button',{name:'Invitation QR'}).click();await share.getByRole('img',{name:'Invitation QR code'}).waitFor();assert.match(await share.getByRole('img',{name:'Invitation QR code'}).getAttribute('src'),/^data:image\/png/);
@@ -79,7 +79,7 @@ try{
   if(gift.art==='star')await g.keyboard.press('Escape');else await region.getByRole('button',{name:'Close preview'}).click();await region.waitFor({state:'hidden'});
  }
  await g.goto(origin+'/premium-calendars/');await g.getByRole('heading',{name:'Choose an upgrade for your calendar',exact:true}).waitFor();await g.locator('.catalog article button').first().click();const upgradeDialog=g.getByRole('region',{name:'Product preview'});assert.equal(await upgradeDialog.getByRole('link',{name:'Open my calendar to choose this upgrade →'}).getAttribute('href'),'/my-calendars/');await upgradeDialog.getByRole('button',{name:'Close preview'}).click();await upgradeDialog.waitFor({state:'hidden'});console.log(engine+' all 12 original gift previews, parcels, interactions, owner upgrade routing and mobile screenshots passed');
- await p.goto(management);await p.getByText('YOUR PRIVATE CALENDAR').waitFor();
+ await p.goto(management);await p.getByText('✦ YOUR PRIVATE CALENDAR',{exact:true}).waitFor();
  let fixtureGifts=gifts.map((gift,i)=>({id:'fixture-'+i,door:0,sender_name:'Local test sender',wrapping:gift.sku}));await p.route(origin+'/api/calendar/'+id+'/collection',r=>r.fulfill({json:{gifts:fixtureGifts}}));
  await p.getByRole('button',{name:'Open my gift collection'}).click();const collection=p.locator('.gift-collection');await collection.waitFor();
  for(const gift of gifts){await collection.locator('.collection-tile').filter({hasText:gift.name}).click();await collection.getByRole('button',{name:'Skip wrapping'}).click();const download=p.waitForEvent('download');await collection.getByRole('button',{name:gift.tier==='signature'?'Download HD gift keepsake':'Download gift card',exact:true}).click();const result=await download;const filename='test-artifacts/'+engine+'-card-'+gift.sku+'.png';await result.saveAs(filename);const png=fs.readFileSync(filename);assert.equal(png.readUInt32BE(16),gift.tier==='signature'?2160:1080);assert.equal(png.readUInt32BE(20),gift.tier==='signature'?2700:1350);assert.ok(png.length>10000)}
