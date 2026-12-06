@@ -24,6 +24,10 @@ export const privacySections=[
     "If you choose to save a friend’s invitation, its identifier and calendar display name stay in local storage on the current browser. These bookmarks are not synced to our server and do not contain private messages or recovery codes. Remove them individually or clear all saved invitations in My calendars, especially on a shared device. The browser may also retain its ordinary browsing history."
   ],
   [
+    "Optional party invitations and creative notes",
+    "Calendar owners may generate a short-lived party invitation for a separate browser without an existing calendar session. Party submissions create independent anonymous technical sender identifiers and use the existing wish storage. A nickname may be supplied voluntarily; no recovery or browser session is issued for a party note, so participants cannot edit or recover it afterward. The link permits free notes only, expires in one hour and should be shared only with trusted participants. Do not hand around a browser containing your owner session. Pixel doodles and song links are optional parts of the 500-character wish; music is not uploaded or played by our website. Opening a supported music link is a user-directed visit to a separate provider."
+  ],
+  [
     "Other recipients and user-directed sharing",
     "If you choose to share a link through a third-party social or messaging platform, that platform may process the shared link and related information according to its own policy. We may disclose relevant information to competent authorities or other authorized recipients when legally required, or when reasonably necessary to investigate fraud, protect users, enforce our terms or establish or defend legal claims, subject to applicable law. Our support email may be handled by email infrastructure providers to deliver and respond to your correspondence."
   ],
