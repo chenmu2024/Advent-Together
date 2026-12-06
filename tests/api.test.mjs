@@ -76,3 +76,19 @@ test('private creation request keys prevent duplicate calendars and support a lo
  assert.equal(both[0].id,both[1].id);assert.equal(both[0].cookie,both[1].cookie);
  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM calendars').get().n,4);
 });
+
+test('paused and unknown browser writes do not consume D1 rate-limit or session quota',async()=>{
+ const {db,sql}=makeDb(),origin='https://calendar.test',env={DB:db,PAUSE_NEW_CALENDARS:'true',PAUSE_NEW_MESSAGES:'true',PAUSE_NEW_ORDERS:'true'};
+ let calls=0;const guarded={prepare(...args){calls++;return db.prepare(...args)},batch(...args){calls++;return db.batch(...args)}};
+ async function call(path,body={},crossOrigin=false){
+  return onRequest({request:new Request(origin+'/api/'+path,{method:'POST',headers:{Origin:crossOrigin?'https://other.test':origin,'Content-Type':'application/json',Cookie:'at_session='+'a'.repeat(48)},body:JSON.stringify(body)}),env:{...env,DB:guarded},params:{path:path.split('/')}});
+ }
+ for(const path of ['create','checkout','calendar/'+'a'.repeat(48)+'/message'])assert.equal((await call(path)).status,503);
+ assert.equal((await call('unknown')).status,404);
+ assert.equal((await call('calendar/'+'a'.repeat(48)+'/unknown')).status,404);
+ assert.equal((await call('create',{},true)).status,403);
+ assert.equal(calls,0);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n,0);
+ const config=await onRequest({request:new Request(origin+'/api/config'),env,params:{path:['config']}});
+ assert.equal((await config.json()).paymentsEnabled,false);
+});

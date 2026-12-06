@@ -55,18 +55,26 @@ export async function onRequest({request,env,params}){
  if(!db)return err('Calendar service has not been configured.',503);
  if(/^webhooks\/waffo\/(test|prod)$/.test(path)&&method==='POST'){try{return await handlePaymentWebhook({db,env,request,mode:path.split('/').at(-1)})}catch{return err('Webhook processing unavailable',503)}}
  try{
- let guest=await session(db,request),newCookie,recovery;
+ let guest,newCookie,recovery;
  let b={};
  if(method==='POST'){
   if(request.headers.get('Origin')!==u.origin)return err('Invalid origin',403);
   if(request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return err('JSON required',415);
   const parsed=await readJsonBody(request);if(parsed.error)return err(parsed.error,parsed.status);b=parsed.body;
+  // Reject suspended writes before touching the D1 session or rate-limit tables.
+  // Verified payment webhooks and authenticated operations are routed above.
+  if(path==='create'&&env.PAUSE_NEW_CALENDARS==='true')return err('New calendars are temporarily paused. Existing calendars still work.',503);
+  if(path==='checkout'&&(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true'))return err('Purchases are not enabled. You can still send a free gift.',503);
+  if(/^calendar\/[a-f0-9]{48}\/message$/.test(path)&&env.PAUSE_NEW_MESSAGES==='true')return err('New wishes are temporarily paused. Please keep your draft and retry later.',503);
+  // Invalid paths cannot create rate-limit records.
+  if(!['create','checkout','recover','order-recover','metric'].includes(path)&&!/^calendar\/[a-f0-9]{48}\/(message|edit|report|welcome|settings|hide|delete|reaction)$/.test(path))return err('Not found',404);
   // Disabled optional analytics must not consume D1 write quota.
   if(path==='metric'&&(env.METRICS_ENABLED!=='true'||!await metricsSchema(db)))return ok({recorded:false});
   // All browser writes: IP cap before per-action caps. Signed webhooks and authenticated ops use separate paths.
   const ip=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
   if(!(await rate(db,ip,'write-ip',120)))return err('Too many requests. Please try again later.',429);
  }
+ guest=await session(db,request);
  if(path==='metric'&&method==='POST'){
   if(env.METRICS_ENABLED!=='true')return ok({recorded:false});
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'metrics',30)))return ok({recorded:false});
@@ -88,7 +96,6 @@ export async function onRequest({request,env,params}){
   return order?ok({order}):err('Order not found',404);
  }
  if(path==='checkout'&&method==='POST'){
-  if(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true')return err('Purchases are not enabled. You can still send a free gift.',503);
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'sandbox-checkout',12)))return err('Too many requests',429);
   if(!products.some(p=>!p.disabled&&p.sku===b.sku)||!validId(b.requestKey))return err('Invalid checkout request');
   const calendar=await getCalendar(db,b.calendar);if(!calendar)return err('Calendar not found',404);
@@ -106,7 +113,6 @@ export async function onRequest({request,env,params}){
  }
  if(path.startsWith('webhooks/'))return err('Payment integration not configured',503);
  if(path==='create'&&method==='POST'){
-  if(env.PAUSE_NEW_CALENDARS==='true')return err('New calendars are temporarily paused. Existing calendars still work.',503);
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'create-ip',30)))return err('Too many requests',429);
   const name=clean(b.name,60),theme=b.theme,mode=b.mode,timezone=clean(b.timezone,80);
   if(!name||!freeThemes.includes(theme))return err('Enter a name and choose a free theme');
@@ -206,7 +212,6 @@ export async function onRequest({request,env,params}){
   const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok(await decorateReactions(db,rows.results));
  }
  if(method==='POST'&&action==='message'){
-  if(env.PAUSE_NEW_MESSAGES==='true')return err('New wishes are temporarily paused. Please keep your draft and retry later.',503);
   if(owner)return err('Use the friend invitation with a separate guest identity to send wishes.',403);
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'message-ip',60)))return err('Too many requests',429);
   const door=typeof b.door==='number'?b.door:NaN,body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
