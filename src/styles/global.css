@@ -60,3 +60,5 @@
 
 /* Native creator keeps artwork while avoiding SVG node hydration and React startup. */
 [data-native-creator] [hidden]{display:none!important}.creation-theme-preview img{display:block;width:100%;height:auto;max-height:140px;object-fit:cover}.theme-swatch img.theme-scene{aspect-ratio:12/5;object-fit:cover}.create-card [data-range]{min-height:1.4em}
+
+.invite-fallback{flex:1 1 100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px}.invite-fallback summary{cursor:pointer;font-weight:650}.invite-fallback p{margin:8px 0}.invite-fallback code{display:block;overflow-wrap:anywhere;word-break:break-all;margin:8px 0;font-size:.85rem}.invite-fallback button{max-width:100%;white-space:normal}
