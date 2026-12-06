@@ -2,9 +2,9 @@
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {ThemeScene} from './ThemeArt.jsx';
-import {freeThemes,themeNames,dayAt,datesFor,addDays,recommend} from '../../shared/calendar.mjs';
+import {freeThemes,themeNames,dayAt,datesFor,addDays,initialMode} from '../../shared/calendar.mjs';
 const {route}=Astro.props;
-const mode=route.mode||recommend(dayAt('UTC')),today=dayAt('UTC'),relationship=route.relationship||'friends';
+const mode=initialMode(dayAt('UTC'),route.mode),today=dayAt('UTC'),relationship=route.relationship||'friends';
 const art=Object.fromEntries(freeThemes.map(theme=>[theme,'data:image/svg+xml;base64,'+Buffer.from(renderToStaticMarkup(React.createElement(ThemeScene,{theme})).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ')).toString('base64')]));
 let range;try{range=datesFor(mode,today,today,14)}catch{}
 ---
@@ -23,7 +23,7 @@ let range;try{range=datesFor(mode,today,today,14)}catch{}
 </form>
 </div>
 <script>
-import {dayAt,datesFor,addDays,recommend} from '../../shared/calendar.mjs';
+import {dayAt,datesFor,addDays,initialMode} from '../../shared/calendar.mjs';
 import {invitationPath,managementPath} from '../../shared/calendar-links.mjs';
 for(const root of document.querySelectorAll<HTMLElement>('[data-native-creator]')){
  const form=root.querySelector<HTMLFormElement>('form')!,fields=form.elements as HTMLFormControlsCollection;
@@ -31,7 +31,7 @@ for(const root of document.querySelectorAll<HTMLElement>('[data-native-creator]'
  const submit=root.querySelector<HTMLButtonElement>('[data-submit]')!,error=root.querySelector<HTMLElement>('[data-error]')!,range=root.querySelector<HTMLElement>('[data-range]')!;
  let mode=root.dataset.preset||'classic',theme='classic',busy=false,requestKey='',requestFingerprint='';
  const zone=input('zone'),start=input('start'),days=input('days'),relationship=input('relationship'),multi=input('multi'),perGuest=input('perGuest');
- zone.value=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';start.value=dayAt(zone.value);if(!root.dataset.preset)mode=recommend(start.value);
+ zone.value=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';start.value=dayAt(zone.value);mode=initialMode(start.value,root.dataset.preset);
  function refresh(){
   for(const el of root.querySelectorAll<HTMLButtonElement>('[data-mode]')){el.setAttribute('aria-pressed',String(el.dataset.mode===mode));el.classList.toggle('selected',el.dataset.mode===mode)}
   const showStart=['custom','7','12'].includes(mode);root.querySelector<HTMLElement>('[data-start]')!.hidden=!showStart;start.disabled=!showStart;root.querySelector<HTMLElement>('[data-days]')!.hidden=mode!=='custom';days.disabled=mode!=='custom';
