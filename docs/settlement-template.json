@@ -1,0 +1,13 @@
+{
+  "period": "",
+  "statementReference": "",
+  "currency": "USD",
+  "collectedCents": null,
+  "refundedCents": null,
+  "taxRemittedCents": null,
+  "processorFeesCents": null,
+  "disputeLossCents": null,
+  "disputeFeesCents": null,
+  "payoutFxFeesCents": null,
+  "otherCostsCents": null
+}
