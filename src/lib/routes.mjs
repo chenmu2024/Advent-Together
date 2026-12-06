@@ -1,7 +1,7 @@
 const r=(path,title,description,kind,extra={})=>({path,title,description,kind,index:true,...extra});
 export const routes=[
 r('','Free Online Advent Calendar With Friends','Create a free online advent calendar with friends. Share one link, collect private wishes and open daily surprises. No sign-up, ads or subscription.','create',{h1:'Create an Advent Calendar With Friends'}),
-r('advent-calendar-maker','Online Advent Calendar Maker','Make a free personalized digital advent calendar with custom dates, 1–31 doors and illustrated themes. Share an invitation for friends to fill with private notes.','create',{mode:'custom',h1:'Make your own digital advent calendar'}),
+r('advent-calendar-maker','Digital Advent Calendar Maker','Make your own digital advent calendar online for free. Choose 1–31 dates, illustrated themes and an invitation your friends can fill with private notes.','create',{mode:'custom',h1:'Make your own digital advent calendar'}),
 r('12-day-advent-calendar','12-Day Advent Calendar Maker','Make a twelve-day countdown for your friends. Select an actual start date and open one surprise each day.','create',{mode:'12'}),
 r('7-day-advent-calendar','7-Day Advent Calendar Maker','Create a week of little surprises, even when Christmas is close.','create',{mode:'7'}),
 r('last-minute-advent-calendar','Last-Minute Online Advent Calendar','Start a free online advent calendar today, even after December 1. Count down the remaining dates to Christmas Eve and invite friends to fill your doors.','create',{mode:'today'}),
@@ -9,7 +9,7 @@ r('advent-calendar-for-couples','Advent Calendar for Couples','Make an intimate 
 r('advent-calendar-for-family','Advent Calendar for Family','Make a private countdown for your family. Invite the people you trust and share a little warmth every day.','create',{relationship:'family'}),
 r('group-advent-calendar','Shared Group Advent Calendar for Friends','Make a shared group advent calendar for friends, coworkers or family. Invite multiple contributors, choose 1–31 dates and open private wishes.','create',{relationship:'group'}),
 r('long-distance-advent-calendar','Long-Distance Advent Calendar','Share a daily surprise across time zones. Doors unlock at midnight in the calendar creator’s chosen time zone.','create',{relationship:'couple'}),
-r('christmas-countdown','Christmas Countdown','See the time remaining until Christmas Day in your local time zone.','countdown',{holiday:'christmas'}),
+r('christmas-countdown','Christmas Countdown – Days Until Christmas','See the live days, hours, minutes and seconds until Christmas Day in your local time zone. Make a free shared countdown your friends can fill with private wishes.','countdown',{holiday:'christmas'}),
 r('new-year-countdown','New Year Countdown','Count down to midnight on New Year’s Day in your local time zone.','countdown',{holiday:'newyear'}),
 r('new-year-calendar','Free New Year Countdown Calendar With Friends','Create a free interactive New Year countdown calendar with friends. Collect private memories and wishes in eight dated doors from December 25 to January 1, or start later with the remaining dates. No sign-up.','create',{mode:'newyear',h1:'Create a New Year Countdown With Friends'}),
 r('christmas-messages-for-friends','Christmas Messages and Wishes for Friends','Choose warm, funny or thoughtful Christmas wishes for the people you love. Edit them before sending.','ideas'),
