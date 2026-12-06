@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/crawl-audit.mjs','.github/workflows/crawl-audit.yml','public/_headers','src/lib/search-content.mjs','src/lib/seo.mjs','src/lib/routes.mjs','src/lib/answers.mjs','src/lib/editorial.mjs','scripts/build.mjs','src/pages/**','src/layouts/**']
+    paths: ['scripts/crawl-audit.mjs','.github/workflows/crawl-audit.yml','public/_headers','src/lib/search-content.mjs','src/lib/seo.mjs','src/lib/routes.mjs','src/lib/answers.mjs','src/lib/editorial.mjs','scripts/build.mjs','src/pages/**','src/layouts/**','src/components/**','shared/**','public/**']
 concurrency:
   group: production-crawl-audit
   cancel-in-progress: true
