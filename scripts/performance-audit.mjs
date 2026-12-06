@@ -15,7 +15,8 @@ for(let i=0;i<24;i++){try{await marker();deployed=true;break}catch(e){last=e.mes
 assert.ok(deployed,'Expected production commit '+expected+'; '+last);
 console.log('AUDIT COMMIT '+expected);
 const results=[];
-for(const [name,path] of [['home','/'],['gift-shop','/gift-shop/'],['demo','/demo/']]){
+// Three fresh Lighthouse navigations for the high-variance homepage. Other routes retain one sample.
+for(const [name,path] of [['home','/'],['home-repeat-2','/'],['home-repeat-3','/'],['gift-shop','/gift-shop/'],['demo','/demo/']]){
  await marker();
  const r=spawnSync('npx',['--yes','lighthouse@12.8.2',origin+path,'--quiet','--chrome-flags=--headless --no-sandbox','--output=json','--output-path=performance-artifacts/'+name+'.json'],{stdio:'inherit',timeout:120000});assert.equal(r.status,0,'Lighthouse '+name);
  await marker(); // Reject reports spanning a superseding deployment.
@@ -28,4 +29,9 @@ for(const [name,path] of [['home','/'],['gift-shop','/gift-shop/'],['demo','/dem
   console.log('PERFORMANCE_DETAIL '+JSON.stringify({page:name,id,displayValue:a.displayValue,numericValue:a.numericValue,items}));
  }
 }
-fs.writeFileSync('performance-artifacts/summary.json',JSON.stringify(results,null,2));console.log('Lab metrics only; not CrUX field data or real-device INP.');
+const homeRuns=results.filter(x=>x.name==='home'||x.name.startsWith('home-repeat-'));assert.equal(homeRuns.length,3);
+const median=values=>[...values].sort((a,b)=>a-b)[1];
+const homeSummary={commit:expected,samples:homeRuns.map(x=>({name:x.name,performance:x.performance,lcpMs:x.lcpMs,tbtMs:x.tbtMs,cls:x.cls})),medianPerformance:median(homeRuns.map(x=>x.performance)),worstPerformance:Math.min(...homeRuns.map(x=>x.performance)),bestPerformance:Math.max(...homeRuns.map(x=>x.performance)),medianLcpMs:median(homeRuns.map(x=>x.lcpMs)),medianTbtMs:median(homeRuns.map(x=>x.tbtMs)),worstTbtMs:Math.max(...homeRuns.map(x=>x.tbtMs)),allAccess100:homeRuns.every(x=>x.accessibility===100),allSeo100:homeRuns.every(x=>x.seo===100)};
+console.log('HOME_LAB_AGGREGATE '+JSON.stringify(homeSummary));if(homeSummary.medianPerformance<90)console.warn('Homepage median lab performance below 90; inspect all samples and task breakdowns before changing UI.');
+fs.writeFileSync('performance-artifacts/home-aggregate.json',JSON.stringify(homeSummary,null,2));
+fs.writeFileSync('performance-artifacts/summary.json',JSON.stringify(results,null,2));console.log('Lab metrics only; independent metric medians are not one navigation, not CrUX field data or real-device INP.');
