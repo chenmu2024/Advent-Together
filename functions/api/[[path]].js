@@ -6,6 +6,7 @@ import {RESERVATION_MS,datedQuotaSQL,datedQuotaArgs} from '../../shared/gift-quo
 import {reactionSchema,decorateReactions} from '../../shared/gift-reactions.mjs';
 import {giftReactions} from '../../shared/gift-experience.mjs';
 import {readCollection,giftDoorStyles} from '../../shared/gift-collection.mjs';
+import {issuePartyToken,verifyPartyToken} from '../../shared/party.mjs';
 import {operations,recordMetric,metricsSchema} from '../../shared/operations.mjs';
 const MAX_JSON_BYTES=12000;
 async function readJsonBody(request){
@@ -65,9 +66,9 @@ export async function onRequest({request,env,params}){
   // Verified payment webhooks and authenticated operations are routed above.
   if(path==='create'&&env.PAUSE_NEW_CALENDARS==='true')return err('New calendars are temporarily paused. Existing calendars still work.',503);
   if(path==='checkout'&&(!paymentMode(env)||env.PAUSE_NEW_ORDERS==='true'))return err('Purchases are not enabled. You can still send a free gift.',503);
-  if(/^calendar\/[a-f0-9]{48}\/message$/.test(path)&&env.PAUSE_NEW_MESSAGES==='true')return err('New wishes are temporarily paused. Please keep your draft and retry later.',503);
+  if(/^calendar\/[a-f0-9]{48}\/(message|party-message)$/.test(path)&&env.PAUSE_NEW_MESSAGES==='true')return err('New wishes are temporarily paused. Please keep your draft and retry later.',503);
   // Invalid paths cannot create rate-limit records.
-  if(!['create','checkout','recover','order-recover','metric'].includes(path)&&!/^calendar\/[a-f0-9]{48}\/(message|edit|report|welcome|settings|hide|delete|reaction)$/.test(path))return err('Not found',404);
+  if(!['create','checkout','recover','order-recover','metric'].includes(path)&&!/^calendar\/[a-f0-9]{48}\/(message|party-link|party-info|party-message|edit|report|welcome|settings|hide|delete|reaction)$/.test(path))return err('Not found',404);
   // Disabled optional analytics must not consume D1 write quota.
   if(path==='metric'&&(env.METRICS_ENABLED!=='true'||!await metricsSchema(db)))return ok({recorded:false});
   // All browser writes: IP cap before per-action caps. Signed webhooks and authenticated ops use separate paths.
@@ -168,6 +169,21 @@ export async function onRequest({request,env,params}){
  if(type!=='calendar')return err('Not found',404);
  const c=await getCalendar(db,id);if(!c)return err('Calendar not found or expired',404);
  const owner=guest===c.owner_id;
+ if(method==='POST'&&['party-link','party-info','party-message'].includes(action)){
+  if(action==='party-link'&&!owner)return err('Only the owner can create a party invitation.',403);
+  if(action!=='party-link'&&guest)return err('Use a separate private browser with no existing calendar session for party mode.',403);
+  const secret=(await stmt(db,'SELECT recovery_hash FROM guests WHERE id=?',c.owner_id).first())?.recovery_hash;
+  if(!secret)return err('Party invitations are not available.',503);
+  if(action==='party-link'){
+   if(!(await rate(db,id,'party-link',4)))return err('Too many party invitations. Try again later.',429);
+   return ok({token:await issuePartyToken(id,secret),expiresIn:3600});
+  }
+  if(!await verifyPartyToken(b.partyToken,id,secret))return err('This party invitation is invalid or expired. Ask the owner for a new one.',403);
+  if(action==='party-info'){
+   const rows=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND door>=0 AND deleted_at IS NULL GROUP BY door',id).all();
+   return ok({calendar:publicCalendar(c),counts:rows.results});
+  }
+ }
  if(method==='GET'&&!action){
   const count=await stmt(db,'SELECT door,COUNT(*) AS count FROM messages WHERE calendar_id=? AND deleted_at IS NULL GROUP BY door',id).all();
   const owned=Array.from(await ownedSkus(db,id)).filter(s=>!s.startsWith('GIFT'));
@@ -211,21 +227,33 @@ export async function onRequest({request,env,params}){
   if(!isUnlocked(c,door))return err('This door is still locked',403);
   const rows=await stmt(db,'SELECT id,sender_name,body,wrapping,paper,sticker FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL AND hidden=0 ORDER BY created_at',id,door).all();return ok(await decorateReactions(db,rows.results));
  }
- if(method==='POST'&&action==='message'){
+ if(method==='POST'&&(action==='message'||action==='party-message')){
+  const party=action==='party-message';
   if(owner)return err('Use the friend invitation with a separate guest identity to send wishes.',403);
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';if(!(await rate(db,await hash(ip),'message-ip',60)))return err('Too many requests',429);
   const door=typeof b.door==='number'?b.door:NaN,body=clean(b.body,500),sender=b.anonymous?'Anonymous':clean(b.sender,60)||'A friend';
   if(typeof b.body!=='string'||b.body.trim().length>500||!Number.isInteger(door)||door<0||door>=c.days||!body)return err('Choose a door and write a message');
+  let mid=token();
+  if(party){
+   if(!validId(b.requestKey))return err('Invalid party submission key');
+   const seed=id+':'+b.partyToken+':'+b.requestKey;
+   guest=(await hash('advent-party-guest-v1:'+seed)).slice(0,48);mid=(await hash('advent-party-message-v1:'+seed)).slice(0,48);
+   const prior=await stmt(db,'SELECT door,body,sender_name,deleted_at FROM messages WHERE id=? AND calendar_id=? AND sender_id=?',mid,id,guest).first();
+   if(prior)return prior.deleted_at==null&&prior.door===door&&prior.body===body&&prior.sender_name===sender?ok({id:mid,replayed:true}):err('This submission has already been used.',409);
+   if(!(await rate(db,id,'party-message',31)))return err('This calendar has reached its hourly party limit.',429);
+  }
   if(!(await rate(db,'global','message-hour',1800)))return err('Wishes are temporarily busy. Please try again later.',429);
   if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   if(!(await rate(db,guest,'message',40)))return err('Too many messages',429);
-  const mid=token(),paper=['ivory','rose','blue','green'].includes(b.paper)?b.paper:'ivory',sticker=['star','heart','snow','tree'].includes(b.sticker)?b.sticker:'star';
-  const r=await stmt(db,`INSERT INTO messages(id,calendar_id,sender_id,door,sender_name,body,wrapping,paper,sticker,created_at)
+  const paper=['ivory','rose','blue','green'].includes(b.paper)?b.paper:'ivory',sticker=['star','heart','snow','tree'].includes(b.sticker)?b.sticker:'star';
+  const insert=stmt(db,`INSERT INTO messages(id,calendar_id,sender_id,door,sender_name,body,wrapping,paper,sticker,created_at)
  SELECT ?,?,?,?,?,?,'classic',?,?,? WHERE EXISTS(SELECT 1 FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>?)
  AND (SELECT COUNT(*) FROM messages WHERE calendar_id=? AND door=? AND deleted_at IS NULL)+(SELECT COUNT(*) FROM orders WHERE calendar_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')=?)<CASE WHEN ?=1 THEN 30 ELSE 1 END
  AND NOT EXISTS(SELECT 1 FROM messages WHERE calendar_id=? AND door=? AND sender_id=? AND deleted_at IS NULL)
  AND NOT EXISTS(SELECT 1 FROM orders WHERE calendar_id=? AND buyer_id=? AND sku LIKE 'GIFT%' AND payment_state='pending' AND created_at>? AND json_extract(target_json,'$.door')=?)
- AND ${datedQuotaSQL}`,mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,id,now()-RESERVATION_MS,door,c.multi,id,door,guest,id,guest,now()-RESERVATION_MS,door,...datedQuotaArgs(door,id,guest,now()-RESERVATION_MS)).run();
+ AND ${datedQuotaSQL}`+(party?' ON CONFLICT(id) DO NOTHING':''),mid,id,guest,door,sender,body,paper,sticker,now(),id,now(),id,door,id,now()-RESERVATION_MS,door,c.multi,id,door,guest,id,guest,now()-RESERVATION_MS,door,...datedQuotaArgs(door,id,guest,now()-RESERVATION_MS));
+  const r=party?(await db.batch([stmt(db,'INSERT INTO guests(id,recovery_hash,created_at) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING',guest,await hash(token()),now()),insert]))[1]:await insert.run();
+  if(party&&!r.meta.changes){const prior=await stmt(db,'SELECT door,body,sender_name,deleted_at FROM messages WHERE id=? AND calendar_id=? AND sender_id=?',mid,id,guest).first();if(prior&&prior.deleted_at==null&&prior.door===door&&prior.body===body&&prior.sender_name===sender)return ok({id:mid,replayed:true});}
   if(!r.meta.changes)return ok({error:'That door is full or your message limit has been reached.',guestRecovery:recovery},409,newCookie);
   return ok({id:mid,recovery},201,newCookie);
  }

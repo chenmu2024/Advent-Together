@@ -1,0 +1,4 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {issuePartyToken,verifyPartyToken,PARTY_TTL} from '../shared/party.mjs';
+test('party capability is time-bound, calendar-bound and tamper resistant',async()=>{const id='a'.repeat(48),secret='b'.repeat(64),now=1796510000000,t=await issuePartyToken(id,secret,now);assert.equal(await verifyPartyToken(t,id,secret,now),true);assert.equal(await verifyPartyToken(t,'c'.repeat(48),secret,now),false);assert.equal(await verifyPartyToken(t,id,'d'.repeat(64),now),false);assert.equal(await verifyPartyToken(t,id,secret,now+PARTY_TTL),false);assert.equal(await verifyPartyToken(t,id,secret,now-1),false);assert.equal(await verifyPartyToken(t.slice(0,-1)+(t.endsWith('a')?'b':'a'),id,secret,now),false);assert.equal(await verifyPartyToken('invalid',id,secret,now),false)});
