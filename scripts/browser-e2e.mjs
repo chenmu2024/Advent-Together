@@ -24,7 +24,7 @@ try{
  const errors=[];for(const page of [p,g])page.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+'/');
  await p.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);
- await p.locator('[data-native-creator][data-ready=true]').waitFor();assert.equal(await p.locator('[data-customize]').getAttribute('open'),null);await p.getByText('Customize dates and theme',{exact:true}).click();await p.getByRole('button',{name:'Winter Village',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Winter Village',exact:true}).getAttribute('aria-pressed'),'true');await p.getByRole('button',{name:'Classic Christmas',exact:true}).click();await p.getByLabel('Your first name or nickname').fill('E2E Jamie');
+ await p.locator('[data-native-creator][data-ready=true]').waitFor();assert.equal(await p.locator('[data-customize]').getAttribute('open'),null);assert.equal(await p.locator('[data-customize] img[src]').count(),0);await p.getByText('Customize dates and theme',{exact:true}).click();await p.waitForFunction(()=>Array.from(document.querySelectorAll('[data-customize] img')).every(img=>img.hasAttribute('src')));await p.getByRole('button',{name:'Winter Village',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Winter Village',exact:true}).getAttribute('aria-pressed'),'true');await p.getByRole('button',{name:'Classic Christmas',exact:true}).click();await p.getByLabel('Your first name or nickname').fill('E2E Jamie');
  await p.getByRole('button',{name:'Custom',exact:true}).click();
  await p.getByLabel('Start date').fill(new Date().toISOString().slice(0,10));
  await p.getByLabel('Number of days').fill('2');
