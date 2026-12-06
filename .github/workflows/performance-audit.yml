@@ -3,21 +3,27 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/performance-audit.mjs','.github/workflows/performance-audit.yml']
+    paths: ['scripts/performance-audit.mjs','.github/workflows/performance-audit.yml','src/components/**','src/styles/**','src/pages/**','src/layouts/**','scripts/build.mjs']
 permissions:
   contents: read
+concurrency:
+  group: production-mobile-lighthouse
+  cancel-in-progress: true
 jobs:
   lighthouse:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       - run: node scripts/performance-audit.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: production-lighthouse
           path: performance-artifacts/
+          if-no-files-found: ignore
