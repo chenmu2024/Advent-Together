@@ -90,3 +90,5 @@ Gift-card export now rasterizes the original SVG gift illustration locally into 
 
 ### Gift V3 — original interactive scenes
 Kept all 12 SKUs and prices. Each gift has a different parcel silhouette and deterministic scene: five-point star, six-branch crystal, three spinning candies, lit cottage, bear wave/hug, clipped settling snow, arriving train, star trail, adjustable aurora, opened palace gates, royal hall and three-act Christmas village. Local synth sound is explicitly started, stoppable and volume-controlled. These are authored vector scenes rather than photorealistic renders. Wishes remain available immediately after unwrap or skip, regardless of optional interaction. No runtime API or payment changes.
+
+V3 picker synchronizes tier selection to a visible product, supports price sorting and previews the current private draft locally. Collection filters only received designs; native file share is attempted when supported and falls back to download. Browser suite exercises all 12 previews and screenshots, and PNG exports from a local collection UI fixture (not a paid provider transaction). Existing DB entitlement/refund tests remain authoritative.

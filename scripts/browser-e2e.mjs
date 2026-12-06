@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import {compactInvitationCode} from '../shared/calendar-links.mjs';
+import {gifts} from '../shared/catalog.mjs';
+import {sceneSpecs} from '../shared/gift-scenes.mjs';
 const origin='http://127.0.0.1:8788';
 const persist='.wrangler/e2e-only-'+engine;
 const wrangler='./node_modules/.bin/wrangler';
@@ -43,7 +45,7 @@ try{
  await g.getByLabel('Your name',{exact:true}).fill('E2E Friend');
  await g.getByLabel('Your secret message').fill('A private test wish.');
  await g.getByRole('button',{name:'Preview a magical gift'}).click();
- assert.equal(await g.locator('.gift-mini-grid button').count(),12);assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile gift selector overflow');await g.locator('.gift-mini-grid').getByRole('button',{name:/Magic Snow Globe/}).click();assert.equal(await g.locator('.gift-mini-grid').getByRole('button',{name:/Magic Snow Globe/}).getAttribute('aria-pressed'),'true');await g.getByRole('button',{name:'Skip wrapping'}).click();await g.getByRole('button',{name:'Shake the snow globe'}).click();await g.getByText('Snow drifts around the tiny forest').waitFor();await g.getByRole('button',{name:'Signature',exact:true}).click();assert.equal(await g.locator('.gift-mini-grid button').count(),2);await g.locator('.gift-mini-grid').getByRole('button',{name:/Christmas Miracle/}).click();await g.getByRole('button',{name:'Skip wrapping'}).click();await g.getByRole('button',{name:'Light the Christmas village'}).click();await g.getByText('ACT II · THE CELEBRATION').waitFor();assert.equal(await g.getByRole('button',{name:'Send free surprise'}).count(),0);
+ assert.equal(await g.locator('.gift-mini-grid button').count(),12);assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile gift selector overflow');await g.locator('.gift-mini-grid').getByRole('button',{name:/Magic Snow Globe/}).click();assert.equal(await g.locator('.gift-mini-grid').getByRole('button',{name:/Magic Snow Globe/}).getAttribute('aria-pressed'),'true');await g.getByRole('button',{name:'Skip wrapping'}).click();await g.getByText('A private test wish.',{exact:true}).waitFor();await g.getByRole('button',{name:'Shake the snow globe'}).click();await g.getByText('Snow drifts around the tiny forest').waitFor();await g.getByRole('button',{name:'Signature',exact:true}).click();assert.equal(await g.locator('.gift-mini-grid button').count(),2);assert.match(await g.locator('.selected-gift-summary strong').innerText(),/Royal Christmas.*14.99/);await g.locator('.gift-mini-grid').getByRole('button',{name:/Christmas Miracle/}).click();await g.getByRole('button',{name:'Skip wrapping'}).click();await g.getByRole('button',{name:'Light the Christmas village'}).click();await g.getByText('ACT II · THE CELEBRATION').waitFor();await g.getByRole('button',{name:'Celebrate the miracle'}).click();await g.getByText('ACT III · CHRISTMAS MIRACLE').waitFor();assert.equal(await g.getByRole('button',{name:'Send free surprise'}).count(),0);
  await g.getByRole('button',{name:'Classic surprise · Free'}).click();await g.getByRole('button',{name:'Send free surprise'}).click();
  await g.getByText('Your surprise is safely tucked away!',{exact:false}).waitFor();
  await g.getByText('1 of 2 doors filled',{exact:false}).waitFor();await g.goto(origin+'/my-calendars/');await g.getByRole('heading',{name:'Saved friends’ calendars'}).waitFor();await g.getByRole('link',{name:'E2E Jamie →'}).waitFor();await g.getByRole('button',{name:'Clear saved invitations'}).click();await g.getByText('No saved invitations yet.').waitFor();
@@ -61,6 +63,25 @@ try{
  const writes=await Promise.all(Array.from({length:12},(_,i)=>call('calendar/'+testId+'/message',{door:0,body:'Local test '+i})));assert.equal(writes.filter(x=>x.status===201).length,1);assert.equal(writes.filter(x=>x.status===409).length,11);console.log('12 concurrent local writes: exactly one delivery, 11 conflicts');
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();
  await g.locator('.calendar-board.village').waitFor();assert.equal(await g.locator('.calendar-board.village').count(),1);for(const [label,theme] of [['Golden Calendar','gold'],['Crystal Palace','crystal'],['Christmas Village','village'],['Royal Edition','royal']]){await g.getByRole('button',{name:label,exact:true}).click();await g.locator('.calendar-board [data-premium-scene="'+theme+'"]').waitFor();assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Theme overflow '+theme)}
+ // All product previews and local PNG fixture exports; never create checkout.
+ fs.mkdirSync('test-artifacts',{recursive:true});
+ await g.goto(origin+'/gift-shop/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);
+ for(const gift of gifts){
+  const item=g.locator('.catalog article').filter({has:g.getByRole('heading',{name:gift.name,exact:true})});await item.getByRole('button',{name:'Preview ↗'}).click();
+  const region=g.getByRole('region',{name:'Product preview'});await region.locator('[data-parcel="'+sceneSpecs[gift.art].parcel+'"]').waitFor();
+  await region.getByRole('button',{name:'Skip wrapping'}).click();const scene=region.locator('[data-gift-scene="'+gift.art+'"]');await scene.waitFor();
+  if(gift.art==='aurora'){await scene.getByLabel('Shape the northern lights').fill('100')}else for(let n=0;n<sceneSpecs[gift.art].steps;n++)await scene.locator('.gift-interact').click();
+  assert.equal(await scene.getAttribute('data-scene-step'),String(sceneSpecs[gift.art].steps));assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Gift overflow '+gift.sku);
+  await scene.screenshot({path:'test-artifacts/'+engine+'-'+gift.sku+'.png',animations:'disabled'});
+  await region.getByRole('button',{name:'Close preview'}).click();
+ }
+ console.log(engine+' all 12 original gift previews, parcels, interactions and mobile screenshots passed');
+ await p.goto(management);await p.getByText('YOUR PRIVATE CALENDAR').waitFor();
+ await p.route(origin+'/api/calendar/'+id+'/collection',r=>r.fulfill({json:{gifts:gifts.map((gift,i)=>({id:'fixture-'+i,door:0,sender_name:'Local test sender',wrapping:gift.sku}))}}));
+ await p.getByRole('button',{name:'Open my gift collection'}).click();const collection=p.locator('.gift-collection');await collection.waitFor();
+ for(const gift of gifts){await collection.locator('.collection-tile').filter({hasText:gift.name}).click();await collection.getByRole('button',{name:'Skip wrapping'}).click();const download=p.waitForEvent('download');await collection.getByRole('button',{name:gift.tier==='signature'?'Download HD gift keepsake':'Download gift card',exact:true}).click();const result=await download;const filename='test-artifacts/'+engine+'-card-'+gift.sku+'.png';await result.saveAs(filename);const png=fs.readFileSync(filename);assert.equal(png.readUInt32BE(16),gift.tier==='signature'?2160:1080);assert.equal(png.readUInt32BE(20),gift.tier==='signature'?2700:1350);assert.ok(png.length>10000)}
+ await p.unroute(origin+'/api/calendar/'+id+'/collection');
+ console.log(engine+' all 12 actual PNG exports verified using a local UI collection fixture');
  await g.goto(origin+'/christmas-messages-for-friends/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Tone').selectOption('funny');await g.getByLabel('Recipient (optional)').fill('Casey');await g.getByRole('button',{name:'Generate a wish'}).click();assert.match(await g.getByLabel('Editable wish').inputValue(),/^Casey,/);
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();
  fs.mkdirSync('test-artifacts',{recursive:true});
