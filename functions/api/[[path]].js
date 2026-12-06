@@ -114,11 +114,48 @@ export async function onRequest({request,env,params}){
   const relationship=['friends','couple','family','group'].includes(b.relationship)?b.relationship:'friends';
   const per=b.perGuest===undefined?(relationship==='couple'?31:relationship==='family'?12:3):b.perGuest;
   if(!Number.isInteger(per)||per<1||per>31)return err('Choose a per-friend limit from 1 to 31 dates');
+  // Optional high-entropy private request key; legacy clients remain compatible.
+  // Separate domains ensure the public calendar ID cannot reveal guest/session credentials.
+  if(b.requestKey!==undefined&&!validId(b.requestKey))return err('Invalid creation request key');
+  const key=b.requestKey,derive=async label=>(await hash('advent-create-v1:'+label+':'+key)).slice(0,48);
+  const id=key?await derive('calendar'):token();
+  let derivedGuest,derivedRecovery,derivedSession;
+  if(key){[derivedGuest,derivedRecovery,derivedSession]=await Promise.all([derive('guest'),derive('recovery'),derive('session')])}
+  async function replay(){
+   if(!key)return null;
+   const existing=await stmt(db,'SELECT owner_id,created_at,expires_at,deleted_at FROM calendars WHERE id=?',id).first();
+   if(!existing)return null;
+   if(existing.deleted_at!==null&&existing.deleted_at!==undefined||existing.expires_at<=now())return err('This creation request is no longer available.',409);
+   const firstGuest=existing.owner_id===derivedGuest,withinWindow=existing.created_at>now()-15*60*1000;
+   if(guest===existing.owner_id){
+    // Returning the original recovery code is limited to the short anonymous creation retry window.
+    return ok({id,recovery:firstGuest&&withinWindow?derivedRecovery:undefined,replayed:true},200);
+   }
+   if(!guest&&firstGuest&&withinWindow){
+    // Never reissue a session that has been revoked by recovery or has expired.
+    const active=await stmt(db,'SELECT guest_id FROM sessions WHERE hash=? AND guest_id=? AND expires_at>?',await hash(derivedSession),derivedGuest,now()).first();
+    if(active)return ok({id,recovery:derivedRecovery,replayed:true},200,cookie(derivedSession,u.protocol==='https:'));
+   }
+   return err('This creation request already exists. Open My Calendars or recover access before trying again.',409);
+  }
+  const prior=await replay();if(prior)return prior;
   if(!(await rate(db,'global','create-hour',600)))return err('Calendar creation is temporarily busy. Please try again later.',429);
-  if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
+  const first=!!key&&!guest;
+  if(first){guest=derivedGuest;recovery=derivedRecovery;newCookie=cookie(derivedSession,u.protocol==='https:')}
+  else if(!guest){const g=await newGuest(db,u.protocol==='https:');guest=g.id;newCookie=g.cookie;recovery=g.recover}
   if(!(await rate(db,guest,'create',10)))return err('Too many calendars',429);
-  const id=token();
-  await stmt(db,'INSERT INTO calendars(id,owner_id,name,theme,mode,timezone,start_date,days,relationship,per_guest,multi,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,guest,name,theme,mode,timezone,date.start,date.days,relationship,per,b.multi===true?1:0,now(),now()+ttl).run();
+  const at=now(),insert=stmt(db,'INSERT INTO calendars(id,owner_id,name,theme,mode,timezone,start_date,days,relationship,per_guest,multi,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)'+(key?' ON CONFLICT(id) DO NOTHING':''),id,guest,name,theme,mode,timezone,date.start,date.days,relationship,per,b.multi===true?1:0,at,at+ttl);
+  if(first){
+   // First guest, session, and calendar must commit together. Never recreate a revoked session.
+   const results=await db.batch([
+    stmt(db,'INSERT INTO guests(id,recovery_hash,created_at) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING',guest,await hash(recovery),at),
+    stmt(db,'INSERT INTO sessions(hash,guest_id,expires_at) SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM calendars WHERE id=?) ON CONFLICT(hash) DO NOTHING',await hash(derivedSession),guest,at+ttl,id),
+    insert
+   ]);
+   if(!results[2].meta.changes){guest=null;return await replay()||err('Creation request conflict',409)}
+  }else{
+   const result=await insert.run();if(key&&!result.meta.changes)return await replay()||err('Creation request conflict',409);
+  }
   return ok({id,recovery},201,newCookie);
  }
  const [type,id,action]=path.split('/');
