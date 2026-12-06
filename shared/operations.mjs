@@ -34,7 +34,7 @@ export async function operations({db,env,request,path}){
   try{const exists=await metricsSchema(db);optional.schemaAvailable=!!exists;if(exists&&optional.enabled){const r=await st(db,'SELECT event_type,source,COUNT(*) AS count FROM metric_events WHERE day>=? GROUP BY event_type,source',new Date(since).toISOString().slice(0,10)).all();optional.events=r.results;}}catch{optional.schemaAvailable=false}
   const orderRows=await st(db,"SELECT sku,COUNT(*) AS orders,SUM(CASE WHEN provider_session IS NOT NULL THEN 1 ELSE 0 END) AS sessions,SUM(CASE WHEN payment_state IN ('paid','refunded','refund_review') THEN 1 ELSE 0 END) AS verified_paid,SUM(CASE WHEN payment_state='paid' AND fulfillment_state='fulfilled' THEN 1 ELSE 0 END) AS currently_paid_delivered,SUM(CASE WHEN payment_state='refunded' THEN 1 ELSE 0 END) AS refunded FROM orders WHERE environment=? AND created_at>=? AND sku LIKE 'GIFT%' GROUP BY sku",env.APP_ENV||'prod',since).all();
   const giftStats=gifts.map(g=>{const o=orderRows.results.find(r=>r.sku===g.sku)||{};const n=event=>optional.events.find(r=>r.event_type===event&&r.source===g.sku)?.count||0;return {sku:g.sku,selected:optional.enabled&&optional.schemaAvailable?n('gift_selected'):null,previewed:optional.enabled&&optional.schemaAvailable?n('gift_previewed'):null,orders:Number(o.orders||0),sessions:Number(o.sessions||0),verifiedPaid:Number(o.verified_paid||0),currentlyPaidDelivered:Number(o.currently_paid_delivered||0),refunded:Number(o.refunded||0)}});
-  return response({ok:true,windowDays:7,definition:'Creation cohorts; records, not unique people or causal conversion rates.',counts,optional,giftStats,measurementNote:'Optional opt-in events use per-session per-event/product random keys; order cohorts are authoritative and independent. Do not divide these counts into a unique-person conversion rate.'});
+  return response({ok:true,windowDays:7,definition:'Creation cohorts; records, not unique people or causal conversion rates.',counts,optional,giftStats,measurementNote:'Optional opt-in events count selected or opened designs once per browser session, event, SKU and UTC date (including initial default selection). Event counts use UTC date buckets; order cohorts use rolling seven days. Order cohorts are independent, not unique-person conversion rates.'});
  }
  if(path==='ops/gift-schema'&&request.method==='GET')return response({ok:true,reactionsAvailable:await reactionSchema(db)});
  if(path==='ops/status'&&request.method==='GET'){
@@ -54,8 +54,13 @@ export async function operations({db,env,request,path}){
     st(db,"UPDATE messages SET body='[expired]',sender_name='[expired]',deleted_at=? WHERE id IN (SELECT m.id FROM messages m JOIN calendars c ON c.id=m.calendar_id WHERE c.expires_at<=? AND m.deleted_at IS NULL LIMIT 250)",at,at),
     st(db,"UPDATE orders SET target_json='{}' WHERE id IN (SELECT o.id FROM orders o JOIN calendars c ON c.id=o.calendar_id WHERE (c.expires_at<=? OR c.deleted_at IS NOT NULL) AND o.target_json!='{}' AND (o.fulfillment_state='fulfilled' OR o.payment_state='refunded') LIMIT 250)",at)
   ]);
+  await db.batch([
+   st(db,"UPDATE calendars SET name='[expired]' WHERE id IN (SELECT id FROM calendars WHERE expires_at<=? AND deleted_at IS NULL AND name!='[expired]' LIMIT 250)",at),
+   st(db,"UPDATE messages SET sender_name='[deleted]' WHERE id IN (SELECT id FROM messages WHERE deleted_at IS NOT NULL AND sender_name NOT IN ('[deleted]','[expired]') LIMIT 250)")
+  ]);
+  if(env.CALENDAR_EXTRAS_ENABLED==='true')await st(db,'DELETE FROM calendar_extras WHERE calendar_id IN (SELECT e.calendar_id FROM calendar_extras e JOIN calendars c ON c.id=e.calendar_id WHERE c.expires_at<=? OR c.deleted_at IS NOT NULL LIMIT 250)',at).run();
   if(await reactionSchema(db))await st(db,'DELETE FROM gift_reactions WHERE message_id IN (SELECT r.message_id FROM gift_reactions r JOIN messages m ON m.id=r.message_id JOIN calendars c ON c.id=m.calendar_id WHERE m.deleted_at IS NOT NULL OR c.deleted_at IS NOT NULL OR c.expires_at<=? LIMIT 250)',at).run();
-  if(env.METRICS_ENABLED==='true'&&await metricsSchema(db))await st(db,'DELETE FROM metric_events WHERE day<?',new Date(at-90*day).toISOString().slice(0,10)).run();
+  if(await metricsSchema(db))await st(db,'DELETE FROM metric_events WHERE (event_type,event_key) IN (SELECT event_type,event_key FROM metric_events WHERE day<? LIMIT 250)',new Date(at-90*day).toISOString().slice(0,10)).run();
   return response({ok:true,changes:batch.map(x=>Number(x?.meta?.changes||0))});
  }
  return response({error:'Not found'},404);

@@ -1,5 +1,5 @@
 import {testDbVerified,TEST_ORIGIN} from '../../shared/test-environment.mjs';
-import {freeThemes,dayAt,datesFor,addDays,isUnlocked} from '../../shared/calendar.mjs';
+import {freeThemes,dayAt,datesFor,addDays,isUnlocked,midnightUtc} from '../../shared/calendar.mjs';
 import {products} from '../../shared/catalog.mjs';
 import {sandboxReady,liveReady,paymentMode,startCheckout,handlePaymentWebhook,ownedSkus,permittedTheme} from '../../shared/commerce.mjs';
 import {RESERVATION_MS,datedQuotaSQL,datedQuotaArgs} from '../../shared/gift-quota.mjs';
@@ -191,8 +191,13 @@ export async function onRequest({request,env,params}){
   if(!guest)return err('Not authorized',403);
   const m=await stmt(db,'SELECT door,wrapping FROM messages WHERE id=? AND calendar_id=? AND sender_id=? AND deleted_at IS NULL',b.message,id,guest).first();
   if(!m||m.wrapping!=='classic'||m.door<0||isUnlocked(c,m.door))return err('Only your own unopened messages may be changed',403);
-  if(b.remove===true)await stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]' WHERE id=? AND sender_id=?",now(),b.message,guest).run();
-  else{const body=clean(b.body,500);if(!body)return err('Message is empty');await stmt(db,'UPDATE messages SET body=? WHERE id=? AND sender_id=?',body,b.message,guest).run()}
+  // Use the database clock in the guarded write, not just the earlier request-time check.
+  let deadline;try{deadline=midnightUtc(addDays(c.start_date,m.door),c.timezone).getTime()}catch{return err('This date cannot be edited safely',409)}
+  const guard=" WHERE id=? AND calendar_id=? AND sender_id=? AND door=? AND wrapping='classic' AND deleted_at IS NULL AND hidden=0 AND CAST(strftime('%s','now') AS INTEGER)*1000<? AND EXISTS(SELECT 1 FROM calendars WHERE id=? AND deleted_at IS NULL AND expires_at>CAST(strftime('%s','now') AS INTEGER)*1000 AND start_date=? AND timezone=?)";
+  const args=[b.message,id,guest,m.door,deadline,id,c.start_date,c.timezone];
+  let result;if(b.remove===true)result=await stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]',sender_name='[deleted]'"+guard,now(),...args).run();
+  else{const body=clean(b.body,500);if(!body||b.body.trim().length>500)return err('Enter a message of up to 500 characters');result=await stmt(db,'UPDATE messages SET body=?'+guard,body,...args).run()}
+  if(!result.meta.changes)return err('This message changed or is no longer editable. Refresh the calendar.',409);
   return ok({saved:true});
  }
  if(method==='POST'&&action==='report'){
@@ -226,8 +231,11 @@ export async function onRequest({request,env,params}){
   await stmt(db,'UPDATE messages SET hidden=1 WHERE id=? AND calendar_id=?',b.message,id).run();return ok({saved:true});
  }
  if(method==='POST'&&action==='delete'){
-  if(env.CALENDAR_EXTRAS_ENABLED==='true')await stmt(db,'DELETE FROM calendar_extras WHERE calendar_id=?',id).run();
-  await db.batch([stmt(db,'UPDATE calendars SET deleted_at=? WHERE id=? AND owner_id=?',now(),id,guest),stmt(db,"UPDATE messages SET deleted_at=?,body='[deleted]',sender_name='[deleted]' WHERE calendar_id=?",now(),id)]);return ok({deleted:true});
+  const at=now(),steps=[stmt(db,"UPDATE calendars SET deleted_at=?,name='[deleted]' WHERE id=? AND owner_id=? AND deleted_at IS NULL",at,id,guest),stmt(db,"UPDATE messages SET deleted_at=COALESCE(deleted_at,?),body='[deleted]',sender_name='[deleted]' WHERE calendar_id=? AND EXISTS(SELECT 1 FROM calendars WHERE id=? AND owner_id=? AND deleted_at IS NOT NULL)",at,id,id,guest)];
+  if(env.CALENDAR_EXTRAS_ENABLED==='true')steps.push(stmt(db,'DELETE FROM calendar_extras WHERE calendar_id=?',id));
+  if(await reactionSchema(db))steps.push(stmt(db,'DELETE FROM gift_reactions WHERE message_id IN (SELECT id FROM messages WHERE calendar_id=?)',id));
+  // Preserve all accounting and unresolved delivery targets.
+  await db.batch(steps);return ok({deleted:true});
  }
  return err('Not found',404);
  }catch(e){console.error('API failure',e?.name||'Error');return err('Service temporarily unavailable. Please retry.',503)}
