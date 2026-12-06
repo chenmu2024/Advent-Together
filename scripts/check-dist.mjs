@@ -22,3 +22,9 @@ for(const [path,guide] of Object.entries(searchGuides)){const html=routeHtml.get
 for(const [path,items] of [['gift-shop',gifts],['premium-calendars',upgrades]]){const html=routeHtml.get(path);for(const p of items)assert.ok(html.includes('id="product-'+p.sku.toLowerCase()+'"'),'Missing product anchor '+p.sku);if(path==='gift-shop'){assert.ok(html.includes('Compare all 12 digital gifts'));for(const p of items)assert.ok(html.includes(money(p.cents)))}}console.log('Original seasonal guides, 12 gift anchors and visible price comparison verified');
 
 for(const r of routes.filter(x=>x.kind==='create')){const html=routeHtml.get(r.path);assert.ok(html.includes('data-native-creator'));assert.ok(!html.includes('component-url=')||!html.includes('component-export="Create"'),'Creation route must not hydrate React on startup');assert.ok(html.includes('data:image/svg+xml;base64,'))}console.log('Native creator and original static SVG art verified');
+
+const marker=JSON.parse(fs.readFileSync('dist/release.json','utf8'));
+const expectedCommit=process.env.CF_PAGES_COMMIT_SHA||process.env.GITHUB_SHA||'';
+assert.deepEqual(marker,{commit:/^[0-9a-f]{40}$/i.test(expectedCommit)?expectedCommit.toLowerCase():null,indexable:release});
+assert.match(headerRules,/\/release\.json\n  Cache-Control: no-store\n  X-Robots-Tag: noindex/);
+console.log('Static deployment marker and no-store/noindex rules verified');
