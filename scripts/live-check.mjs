@@ -10,5 +10,7 @@ if(!process.env.OPS_SECRET){console.log('Public smoke checks passed; authenticat
 const headers={Authorization:'Bearer '+process.env.OPS_SECRET};
 const reconciliation=await get('/api/ops/reconcile',{headers,method:'POST'});assert.equal(reconciliation.status,200);const rec=await reconciliation.json();assert.equal(rec.ok,true);console.log(JSON.stringify(rec));
 const status=await get('/api/ops/status',{headers});assert.equal(status.status,200);const data=await status.json();assert.equal(data.ok,true);console.log(JSON.stringify(data));
+const finance=await get('/api/ops/finance',{headers});assert.equal(finance.status,200);const f=await finance.json();assert.equal(f.ok,true);console.log('Finance reconciliation: verified cohort '+f.verifiedOrders+' orders; actual fee/payout evidence required='+f.settlementEvidenceRequired);
+const reviewResponse=await get('/api/ops/order-review',{headers});assert.equal(reviewResponse.status,200);const queue=await reviewResponse.json();console.log('Bounded order review records: '+queue.orders.length+' (identifiers not logged)');
 const cleanup=await get('/api/ops/cleanup',{headers,method:'POST'});assert.equal(cleanup.status,200);assert.equal((await cleanup.json()).ok,true);
 if(data.needsReview||rec.needsReview){const review=data.review||{};throw Error('Review required: verified payment/refund issue='+!!review.confirmedPaymentOrRefundIssue+'; unresolved aged checkout='+!!review.unverifiedAgedCheckout+'; open report='+!!review.openReport+'; failed webhook replay='+Number(rec.needsReview||0))}

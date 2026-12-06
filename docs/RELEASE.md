@@ -106,3 +106,6 @@ V3.1 optional usage counts respect explicit browser opt-in, allowlisted SKU/even
 
 ### Final closeout — data integrity
 Classic note edit/withdrawal now uses a database-clock conditional update (owner calendar active, same immutable date/time zone, correct sender/door, visible/unremoved classic note and before local unlock instant). Calendar deletion batches extras, messages, reactions and calendar anonymization; accounting and unresolved payment targets preserved. Expiry scrubs calendar names, removed-note sender names and old welcomes in bounded cleanup; optional event retention remains active even if collection is disabled. Gift selection includes the default selected design for opted-in browsers, deduplicated by session/event/SKU/day. Existing schema only. No pricing or product changes.
+
+### Final closeout — operations and finance
+Added authorized read-only exception queue and financial cohort report, environment-scoped stale session diagnostics, capacity/stop flags and safe summary logs in scheduled checks. No automated refunds or unverifiable payment-state transitions, and no fake net-income figures. Actual fee, tax, chargeback and payout reconciliation requires merchant statements; account-wide remaining quota requires Cloudflare analytics.
