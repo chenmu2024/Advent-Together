@@ -4,6 +4,8 @@ import {PRIMARY_SITE} from '../shared/site.mjs';
 import {pageUrl} from '../src/lib/seo.mjs';
 const get=(url,agent='AdventCalendarSiteAudit/1.0')=>fetch(url,{headers:{'User-Agent':agent},signal:AbortSignal.timeout(15000)});
 const agents=['Googlebot','bingbot','OAI-SearchBot','Claude-SearchBot','PerplexityBot','DuckDuckBot','Applebot'];
+// Allow the Pages deployment to reach the release under test before checking visible content.
+let releaseReady=false;for(let attempt=0;attempt<18;attempt++){try{const res=await get(PRIMARY_SITE+'/gift-shop/');if(res.ok&&(await res.text()).includes('Compare all 12 digital gifts')){releaseReady=true;break}}catch{}await new Promise(r=>setTimeout(r,10000))}assert.ok(releaseReady,'New public content not reachable');
 const sitemap=await get(PRIMARY_SITE+'/sitemap.xml');assert.equal(sitemap.status,200);const xml=await sitemap.text();const expected=routes.filter(r=>r.index).map(r=>pageUrl(PRIMARY_SITE,r.path));const found=[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);assert.deepEqual([...found].sort(),[...expected].sort());
 const robot=await get(PRIMARY_SITE+'/robots.txt');assert.equal(robot.status,200);const robots=await robot.text();assert.ok(robots.includes('Sitemap: '+PRIMARY_SITE+'/sitemap.xml'));
 // Evaluate applicable robots groups rather than assuming a wildcard Allow overrides specific groups.
@@ -15,3 +17,8 @@ for(const r of routes.filter(r=>!r.index)){const url=pageUrl(PRIMARY_SITE,r.path
 const old=await get('https://advent-together-a75.pages.dev/');assert.equal(old.status,200);assert.match(old.headers.get('x-robots-tag')||'',/noindex/i);console.log('PASS legacy origin exclusion; primary remains indexable.');
 const www=await fetch('https://www.adventcalendarforfriends.online/',{redirect:'manual',signal:AbortSignal.timeout(12000)}).catch(()=>null);console.log('WWW redirect diagnostic: '+(www?www.status+' '+(www.headers.get('location')||''):'unreachable')+'; dashboard verification required if not 301/308 to apex.');
 const liveConfig=await get(PRIMARY_SITE+'/api/config');assert.equal(liveConfig.status,200);const config=await liveConfig.json();assert.equal(config.paymentsEnabled,true);assert.equal(config.sandboxEnabled,false);const catalog=await get(PRIMARY_SITE+'/api/products');assert.equal(catalog.status,200);assert.equal((await catalog.json()).products.length,18);console.log('PASS public production payment/catalog configuration; no checkout created.');
+
+import {searchGuides} from '../src/lib/search-content.mjs';import {gifts,upgrades} from '../shared/catalog.mjs';
+for(const [path,guide] of Object.entries(searchGuides)){const res=await get(pageUrl(PRIMARY_SITE,path));const html=await res.text();assert.ok(html.includes(guide.heading),path+' guide');assert.ok(html.includes('#organization'),path+' publisher');console.log('PASS public answer guide '+path)}
+for(const [path,items] of [['gift-shop',gifts],['premium-calendars',upgrades]]){const res=await get(pageUrl(PRIMARY_SITE,path));const html=await res.text();const json=JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1]);const list=json['@graph'].find(x=>x['@type']==='ItemList');assert.equal(list.numberOfItems,items.length);for(const p of items)assert.ok(html.includes('id="product-'+p.sku.toLowerCase()+'"'));console.log('PASS public catalog list '+path+' '+items.length)}
+const missing=await get(PRIMARY_SITE+'/seo-audit-nonexistent-page-20261206/');assert.equal(missing.status,404,'Unknown path must not return soft 404');console.log('PASS unknown page HTTP 404');

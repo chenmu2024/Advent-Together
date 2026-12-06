@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/crawl-audit.mjs','.github/workflows/crawl-audit.yml','public/_headers']
+    paths: ['scripts/crawl-audit.mjs','.github/workflows/crawl-audit.yml','public/_headers','src/lib/search-content.mjs','src/lib/seo.mjs','src/lib/routes.mjs','src/lib/answers.mjs','src/pages/**','src/layouts/**']
 permissions:
   contents: read
 jobs:

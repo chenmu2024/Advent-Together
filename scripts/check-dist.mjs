@@ -16,3 +16,7 @@ assert.equal(Object.values(keywordMap).flat().length,33);for(const path of Objec
 const headerRules=fs.readFileSync('dist/_headers','utf8');assert.match(headerRules,/https:\/\/advent-together-a75\.pages\.dev\/\*\n  X-Robots-Tag: noindex, follow/);assert.ok(!/https:\/\/adventcalendarforfriends\.online\/\*\n[^\n]*noindex/i.test(headerRules));
 
 assert.equal(fs.readFileSync('dist/945264b2667be40df9867bca8672875e.txt','utf8').trim(),'945264b2667be40df9867bca8672875e');console.log('IndexNow public ownership file present');
+
+import {searchGuides} from '../src/lib/search-content.mjs';import {gifts,upgrades,money} from '../shared/catalog.mjs';
+for(const [path,guide] of Object.entries(searchGuides)){const html=routeHtml.get(path);assert.ok(html.includes(guide.heading),'Missing guide '+path)}
+for(const [path,items] of [['gift-shop',gifts],['premium-calendars',upgrades]]){const html=routeHtml.get(path);for(const p of items)assert.ok(html.includes('id="product-'+p.sku.toLowerCase()+'"'),'Missing product anchor '+p.sku);if(path==='gift-shop'){assert.ok(html.includes('Compare all 12 digital gifts'));for(const p of items)assert.ok(html.includes(money(p.cents)))}}console.log('Original seasonal guides, 12 gift anchors and visible price comparison verified');
