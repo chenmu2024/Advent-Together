@@ -27,5 +27,6 @@ for(const [path,items] of [['gift-shop',gifts],['premium-calendars',upgrades]]){
 const missing=await get(PRIMARY_SITE+'/seo-audit-nonexistent-page-20261206/');assert.equal(missing.status,404,'Unknown path must not return soft 404');console.log('PASS unknown page HTTP 404');
 
 import {geoFacts} from '../src/lib/geo-facts.mjs';
-for(const [path,facts] of Object.entries(geoFacts)){const res=await get(pageUrl(PRIMARY_SITE,path));assert.equal(res.status,200);const html=await res.text(),answer=html.match(/<section[^>]*class="section editorial answer-section"[^>]*>[\s\S]*?<\/section>/)?.[0];assert.ok(answer,'Missing public answer section '+path);for(const fact of facts)assert.ok(answer.includes(fact),'Missing public GEO fact '+path+': '+fact);console.log('PASS visible GEO product facts '+(path||'/'))}
+import {containsPublicFact} from './lib/public-fact.mjs';
+for(const [path,facts] of Object.entries(geoFacts)){const res=await get(pageUrl(PRIMARY_SITE,path));assert.equal(res.status,200);const html=await res.text(),answer=html.match(/<section[^>]*class="section editorial answer-section"[^>]*>[\s\S]*?<\/section>/)?.[0];assert.ok(answer,'Missing public answer section '+path);for(const fact of facts)assert.ok(containsPublicFact(answer,fact),'Missing public GEO fact '+path+': '+fact);console.log('PASS visible GEO product facts '+(path||'/'))}
 assert.ok(await exactRelease(),'Deployment changed during crawl audit');console.log('PASS exact release crawl audit '+commit);
