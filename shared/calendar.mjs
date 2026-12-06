@@ -20,7 +20,16 @@ export function datesFor(mode,today,start,days){
  return {start:first,days:count};
 }
 export function isUnlocked(cal,door,now=new Date()){return Number.isInteger(door)&&door>=0&&door<cal.days&&addDays(cal.start_date,door)<=dayAt(cal.timezone,now)}
-export function recommend(today){const m=today.slice(5);if(m>='12-25')return 'newyear';if(m>='12-02'&&m<='12-24')return 'today';return 'classic'}
+export function recommend(today){const m=today.slice(5);if(m>='12-25'||m==='01-01')return 'newyear';if(m>='12-02'&&m<='12-24')return 'today';return 'classic'}
+// A seasonal landing page may outlive its preset. Keep a valid, clearly labelled
+// default in the visitor's time zone without changing any manually selected mode.
+export function initialMode(today,preset){
+ if(!preset)return recommend(today);
+ if(preset!=='today')return preset;
+ try{datesFor('today',today,today,14);return 'today'}catch{
+  const m=today.slice(5);return m>='12-25'||m==='01-01'?'newyear':'7';
+ }
+}
 
 // First instant of a local calendar date, including zones with DST transitions.
 export function midnightUtc(date,zone){addDays(date,0);const center=Date.parse(date+'T00:00:00Z');let lo=center-36*3600000,hi=center+36*3600000;while(hi-lo>1){const mid=Math.floor((hi+lo)/2);if(dayAt(zone,new Date(mid))<date)lo=mid;else hi=mid}if(dayAt(zone,new Date(hi))!==date)throw Error('Date does not exist in selected timezone');return new Date(hi)}

@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {freeThemes,themeNames,dayAt,datesFor,addDays,recommend} from '../../shared/calendar.mjs';
+import {freeThemes,themeNames,dayAt,datesFor,addDays,initialMode} from '../../shared/calendar.mjs';
 import {ThemeScene,ThemeTile,palettes} from './ThemeArt.jsx';
 import {invitationPath,managementPath,compactInvitationCode} from '../../shared/calendar-links.mjs';
 import {localZone,api,metric,copy,Recovery} from './ClientCommon.jsx';
 export function ThemeSelect({value,onChange,available=freeThemes}){return <div className="themes" aria-label="Calendar themes">{available.map(t=><button type="button" key={t} aria-pressed={value===t} className={'theme-swatch '+t+(value===t?' selected':'')} onClick={()=>onChange(t)}><ThemeTile theme={t}/></button>)}</div>}
 export function Create({route}){const [name,setName]=useState(''),[zone,setZone]=useState('UTC'),[mode,setMode]=useState(route.mode||'classic'),[start,setStart]=useState(''),[days,setDays]=useState(14),[theme,setTheme]=useState('classic'),[relationship,setRelationship]=useState(route.relationship||'friends'),[multi,setMulti]=useState(route.relationship==='group'),[perGuest,setPerGuest]=useState(route.relationship==='couple'?31:route.relationship==='family'?12:3),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null);
-useEffect(()=>{const z=localZone(),today=dayAt(z);setZone(z);setStart(today);if(!route.mode)setMode(recommend(today))},[]);
+useEffect(()=>{const z=localZone(),today=dayAt(z);setZone(z);setStart(today);setMode(initialMode(today,route.mode))},[]);
 let today;try{today=dayAt(zone)}catch{}const dates=useMemo(()=>{try{return today?datesFor(mode,today,start,days):null}catch{return null}},[mode,today,start,days]);
 async function submit(e){e.preventDefault();setBusy(true);setError('');try{setResult(await api('create',{name,timezone:zone,mode,start,days,theme,relationship,multi,perGuest}));try{if(sessionStorage.getItem('at-referred')==='invite'){metric('referred_calendar_created','invite');sessionStorage.removeItem('at-referred')}}catch{}}catch(e){setError(e.message)}finally{setBusy(false)}}
 if(result)return <div className="create-card"><div className="eyebrow">✦ YOUR CALENDAR IS READY</div><h2>Let the little surprises begin.</h2><p>Invite your friends to fill your doors. Share only the invitation link.</p><Share id={result.id} name={name} theme={theme}/><Recovery code={result.recovery}/><a className="primary button" href={managementPath(result.id)}>Open my calendar →</a><a className="secondary button" href={invitationPath(result.id)}>Preview as a friend ↗</a></div>;
