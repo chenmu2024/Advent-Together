@@ -1,0 +1,54 @@
+---
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {ThemeScene} from './ThemeArt.jsx';
+import {freeThemes,themeNames,dayAt,datesFor,addDays,recommend} from '../../shared/calendar.mjs';
+const {route}=Astro.props;
+const mode=route.mode||recommend(dayAt('UTC')),today=dayAt('UTC'),relationship=route.relationship||'friends';
+const art=Object.fromEntries(freeThemes.map(theme=>[theme,'data:image/svg+xml;base64,'+Buffer.from(renderToStaticMarkup(React.createElement(ThemeScene,{theme})).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ')).toString('base64')]));
+let range;try{range=datesFor(mode,today,today,14)}catch{}
+---
+<div data-native-creator data-preset={route.mode||''}>
+<form class="create-card" data-creator-form>
+<label>Your first name or nickname<input name="name" required maxlength="60" placeholder="e.g. Jamie"/></label>
+<label>Choose your countdown</label>
+<div class="mode-grid">{[['classic','24 days'],['today','Start today'],['12','12 days'],['7','7 days'],['custom','Custom'],['newyear','New Year']].map(([v,t])=><button type="button" data-mode={v} aria-pressed={mode===v?'true':'false'} class:list={[mode===v&&'selected']}>{t}</button>)}</div>
+<label data-start hidden={!['custom','7','12'].includes(mode)}>Start date<input type="date" name="start" required value={today}/></label>
+<label data-days hidden={mode!=='custom'}>Number of days<input type="number" name="days" min="1" max="31" value="14"/></label>
+<small class="date-preview" data-range>{range?'✧ '+range.start+' → '+addDays(range.start,range.days-1)+' · '+range.days+' surprises':'Choose a valid countdown for your dates.'}</small>
+<label>Pick a theme</label><div class="themes" aria-label="Calendar themes">{freeThemes.map(t=><button type="button" data-theme={t} data-theme-name={themeNames[t]} aria-pressed={t==='classic'?'true':'false'} class:list={['theme-swatch',t,t==='classic'&&'selected']}><img class="theme-scene compact" src={art[t]} width="600" height="250" alt="" decoding="async"/><span class="theme-name">{themeNames[t]}</span></button>)}</div>
+<div class="creation-theme-preview"><img data-preview-image src={art.classic} width="600" height="250" alt="" decoding="async"/><span data-preview-caption>{themeNames.classic} · live theme preview</span></div>
+<details><summary>Calendar settings</summary><label>Time zone<input name="zone" value="UTC" required list="zones"/></label><datalist id="zones">{['UTC','America/New_York','America/Los_Angeles','Europe/London','Europe/Paris','Asia/Singapore','Asia/Shanghai','Australia/Sydney'].map(z=><option value={z}/>)}</datalist><label>Who is it for?<select name="relationship">{['friends','couple','family','group'].map(x=><option selected={relationship===x}>{x}</option>)}</select></label><label class="inline-check"><input name="multi" type="checkbox" checked={relationship==='group'}/> Allow more than one note per day</label><label>Maximum dates per friend<input type="number" name="perGuest" min="1" max="31" required value={relationship==='couple'?31:relationship==='family'?12:3}/><small>Applies to free and paid dated wishes. Bonus gifts are separate.</small></label></details>
+<p class="error" role="alert" data-error hidden></p><button class="primary" type="submit" disabled data-submit>Create my free calendar <span>→</span></button><small class="center">No account. No ads. Just a little magic.</small><noscript><p>Enable JavaScript to create your calendar.</p></noscript>
+</form>
+</div>
+<script>
+import {dayAt,datesFor,addDays,recommend} from '../../shared/calendar.mjs';
+import {invitationPath,managementPath} from '../../shared/calendar-links.mjs';
+for(const root of document.querySelectorAll<HTMLElement>('[data-native-creator]')){
+ const form=root.querySelector<HTMLFormElement>('form')!,fields=form.elements as HTMLFormControlsCollection;
+ const input=(n:string)=>fields.namedItem(n) as HTMLInputElement;
+ const submit=root.querySelector<HTMLButtonElement>('[data-submit]')!,error=root.querySelector<HTMLElement>('[data-error]')!,range=root.querySelector<HTMLElement>('[data-range]')!;
+ let mode=root.dataset.preset||'classic',theme='classic',busy=false;
+ const zone=input('zone'),start=input('start'),days=input('days'),relationship=input('relationship'),multi=input('multi'),perGuest=input('perGuest');
+ zone.value=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';start.value=dayAt(zone.value);if(!root.dataset.preset)mode=recommend(start.value);
+ function refresh(){
+  for(const el of root.querySelectorAll<HTMLButtonElement>('[data-mode]')){el.setAttribute('aria-pressed',String(el.dataset.mode===mode));el.classList.toggle('selected',el.dataset.mode===mode)}
+  const showStart=['custom','7','12'].includes(mode);root.querySelector<HTMLElement>('[data-start]')!.hidden=!showStart;start.disabled=!showStart;root.querySelector<HTMLElement>('[data-days]')!.hidden=mode!=='custom';days.disabled=mode!=='custom';
+  let valid=false;try{const r=datesFor(mode,dayAt(zone.value),start.value,Number(days.value));range.textContent='✧ '+r.start+' → '+addDays(r.start,r.days-1)+' · '+r.days+' surprises';valid=true}catch{range.textContent='Choose a valid countdown for your dates.'}range.classList.toggle('error',!valid);submit.disabled=busy||!valid||!input('name').value.trim()||!form.checkValidity();
+ }
+ root.addEventListener('click',e=>{const el=(e.target as HTMLElement).closest<HTMLButtonElement>('button');if(!el)return;if(el.dataset.mode){mode=el.dataset.mode;refresh()}if(el.dataset.theme){theme=el.dataset.theme;for(const t of root.querySelectorAll<HTMLButtonElement>('[data-theme]')){t.classList.toggle('selected',t===el);t.setAttribute('aria-pressed',String(t===el))}root.querySelector<HTMLImageElement>('[data-preview-image]')!.src=el.querySelector('img')!.src;root.querySelector<HTMLElement>('[data-preview-caption]')!.textContent=el.dataset.themeName+' · live theme preview'}});
+ relationship.addEventListener('change',()=>{perGuest.value=relationship.value==='couple'?'31':relationship.value==='family'?'12':'3';if(relationship.value==='group')multi.checked=true;refresh()});form.addEventListener('input',refresh);form.addEventListener('change',refresh);refresh();root.dataset.ready='true';
+ form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!form.checkValidity())return;busy=true;refresh();submit.textContent='Creating…';error.hidden=true;
+ const name=input('name').value;
+ let result;try{const r=await fetch('/api/create',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,timezone:zone.value,mode,start:start.value,days:Number(days.value),theme,relationship:relationship.value,multi:multi.checked,perGuest:Number(perGuest.value)})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');result=j;invitationPath(result.id)}catch(e){error.textContent=e instanceof Error?e.message:'Could not create your calendar.';error.hidden=false;busy=false;submit.textContent='Create my free calendar →';refresh();return}
+ // Immediate safe fallback: preserve successful creation and recovery even if optional sharing code fails.
+ const card=document.createElement('div');card.className='create-card';const heading=document.createElement('div');heading.className='eyebrow';heading.textContent='✦ YOUR CALENDAR IS READY';card.append(heading);
+ const h=document.createElement('h2');h.textContent='Let the little surprises begin.';card.append(h);const note=document.createElement('p');note.textContent='Save your private recovery code before sharing.';card.append(note);
+ const recovery=document.createElement('button');recovery.type='button';recovery.className='secondary';recovery.textContent='Download recovery code';recovery.onclick=()=>{const url=URL.createObjectURL(new Blob([result.recovery],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='advent-together-recovery.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};card.append(recovery);
+ for(const [label,href] of [['Open my calendar →',managementPath(result.id)],['Preview as a friend ↗',invitationPath(result.id)]]){const link=document.createElement('a');link.className='primary button';link.href=href;link.textContent=label;card.append(link)}
+ root.replaceChildren(card);
+ try{const [{mountCreated}]=await Promise.all([import('./CreatedCalendar.jsx')]);await mountCreated(root,{result,name,theme})}catch{/* Leave safe fallback intact. */}
+ });
+}
+</script>

@@ -57,3 +57,6 @@
 
 /* Constrain offscreen painting on long public product/editorial pages without changing hydration. */
 @media (max-width:600px){.gift-comparison .comparison-scroll{overscroll-behavior-inline:contain}.catalog article,.gift-mini-grid button{min-width:0}.product-dialog-body{overflow-wrap:anywhere}}
+
+/* Native creator keeps artwork while avoiding SVG node hydration and React startup. */
+[data-native-creator] [hidden]{display:none!important}.creation-theme-preview img{display:block;width:100%;height:auto;max-height:140px;object-fit:cover}.theme-swatch img.theme-scene{aspect-ratio:12/5;object-fit:cover}.create-card [data-range]{min-height:1.4em}
