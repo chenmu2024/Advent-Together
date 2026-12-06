@@ -69,7 +69,7 @@ try{
  for(const gift of gifts){
   const item=g.locator('.catalog article').filter({has:g.getByRole('heading',{name:gift.name,exact:true})});await item.getByRole('button',{name:'Preview ↗'}).click();
   const region=g.getByRole('region',{name:'Product preview'});await region.locator('[data-parcel="'+sceneSpecs[gift.art].parcel+'"]').waitFor();
-  await region.getByRole('button',{name:'Skip wrapping'}).click();const scene=region.locator('[data-gift-scene="'+gift.art+'"]');await scene.waitFor();
+  await region.getByRole('button',{name:'Skip wrapping'}).click();const scene=region.locator('[data-gift-scene="'+gift.art+'"]');await scene.waitFor();assert.equal(await scene.locator('svg[data-art-edition="studio"]').count(),1);assert.equal(await item.locator('svg[data-art-edition="studio"]').count(),1);
   if(gift.art==='aurora'){await scene.getByLabel('Shape the northern lights').fill('100')}else for(let n=0;n<sceneSpecs[gift.art].steps;n++)await scene.locator('.gift-interact').click();
   assert.equal(await scene.getAttribute('data-scene-step'),String(sceneSpecs[gift.art].steps));assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Gift overflow '+gift.sku);
   await scene.screenshot({path:'test-artifacts/'+engine+'-'+gift.sku+'.png',animations:'disabled'});

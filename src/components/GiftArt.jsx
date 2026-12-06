@@ -1,5 +1,8 @@
 import React,{useId} from 'react';
+import GiftIllustration from './GiftIllustration.jsx';
+import {sceneSpecs} from '../../shared/gift-scenes.mjs';
 export default function GiftArt({art='star',animated=false}){const colors={star:['#f3d18c','#935936'],flake:['#c6e8ff','#274a78'],candy:['#f7c3d8','#b84972'],house:['#edbd83','#8c4433'],bear:['#eac3a2','#804c3f'],globe:['#b6dce8','#325b64'],train:['#e4b768','#a73138'],deer:['#f6d99c','#765844'],aurora:['#70dfce','#463c7f'],castle:['#c3d6ff','#535e94'],crown:['#f3c96c','#68233b'],miracle:['#f6d28f','#285e59'],gold:['#f5d18a','#704922'],crystal:['#d1e8ff','#3e5189'],village:['#ffe0ac','#3d7264'],royal:['#f3ca86','#7c3047'],pass:['#e5be80','#22665a'],book:['#f4ddba','#805944']};const [light,dark]=colors[art]||colors.star;const uid=useId().replace(/[^a-z0-9]/gi,'');
+if(Object.hasOwn(sceneSpecs,art))return <GiftIllustration art={art} animated={animated}/>;
 const metal='url(#'+uid+'metal)';
 const star=<path d="M100 30 113 67 152 68 121 92 132 130 100 108 68 130 79 92 48 68 87 67Z" fill={metal} stroke="#fff3d4" strokeWidth="2"/>;
 const house=(x=0,y=0,s=1)=><g transform={'translate('+x+' '+y+') scale('+s+')'}><path d="M49 88 100 38 151 88Z" fill={dark} stroke="#fff2dc" strokeWidth="5" strokeLinejoin="round"/><rect x="60" y="87" width="80" height="58" rx="4" fill={light}/><path d="M92 145V113a8 8 0 0116 0v32" fill={dark}/><rect x="70" y="97" width="15" height="19" rx="3" fill="#fff5bd"/><rect x="115" y="97" width="15" height="19" rx="3" fill="#fff5bd"/></g>;
