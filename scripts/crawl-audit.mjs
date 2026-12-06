@@ -4,8 +4,11 @@ import {PRIMARY_SITE} from '../shared/site.mjs';
 import {pageUrl} from '../src/lib/seo.mjs';
 const get=(url,agent='AdventCalendarSiteAudit/1.0')=>fetch(url,{headers:{'User-Agent':agent},signal:AbortSignal.timeout(15000)});
 const agents=['Googlebot','bingbot','OAI-SearchBot','Claude-SearchBot','PerplexityBot','DuckDuckBot','Applebot'];
-// Allow the Pages deployment to reach the release under test before checking visible content.
-let releaseReady=false;for(let attempt=0;attempt<18;attempt++){try{const res=await get(PRIMARY_SITE+'/gift-shop/');if(res.ok&&(await res.text()).includes('Compare all 12 digital gifts')){releaseReady=true;break}}catch{}await new Promise(r=>setTimeout(r,10000))}assert.ok(releaseReady,'New public content not reachable');
+// Do not audit old HTML while a new Pages release is still deploying.
+const commit=process.env.GITHUB_SHA;assert.match(commit||'',/^[a-f0-9]{40}$/);
+async function exactRelease(){const r=await get(PRIMARY_SITE+'/release.json?commit='+commit);assert.equal(r.status,200);const m=await r.json();return m.commit===commit&&m.indexable===true;}
+let releaseReady=false;for(let attempt=0;attempt<24;attempt++){try{if(await exactRelease()){releaseReady=true;break}}catch{}if(attempt<23)await new Promise(r=>setTimeout(r,15000))}
+assert.ok(releaseReady,'Expected production release '+commit+' not reachable');console.log('CRAWL AUDIT COMMIT '+commit);
 const sitemap=await get(PRIMARY_SITE+'/sitemap.xml');assert.equal(sitemap.status,200);const xml=await sitemap.text();const expected=routes.filter(r=>r.index).map(r=>pageUrl(PRIMARY_SITE,r.path));const found=[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);assert.deepEqual([...found].sort(),[...expected].sort());
 const robot=await get(PRIMARY_SITE+'/robots.txt');assert.equal(robot.status,200);const robots=await robot.text();assert.ok(robots.includes('Sitemap: '+PRIMARY_SITE+'/sitemap.xml'));
 // Evaluate applicable robots groups rather than assuming a wildcard Allow overrides specific groups.
@@ -22,3 +25,5 @@ import {searchGuides} from '../src/lib/search-content.mjs';import {gifts,upgrade
 for(const [path,guide] of Object.entries(searchGuides)){const res=await get(pageUrl(PRIMARY_SITE,path));const html=await res.text();assert.ok(html.includes(guide.heading),path+' guide');assert.ok(html.includes('#organization'),path+' publisher');console.log('PASS public answer guide '+path)}
 for(const [path,items] of [['gift-shop',gifts],['premium-calendars',upgrades]]){const res=await get(pageUrl(PRIMARY_SITE,path));const html=await res.text();const json=JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1]);const list=json['@graph'].find(x=>x['@type']==='ItemList');assert.equal(list.numberOfItems,items.length);for(const p of items)assert.ok(html.includes('id="product-'+p.sku.toLowerCase()+'"'));console.log('PASS public catalog list '+path+' '+items.length)}
 const missing=await get(PRIMARY_SITE+'/seo-audit-nonexistent-page-20261206/');assert.equal(missing.status,404,'Unknown path must not return soft 404');console.log('PASS unknown page HTTP 404');
+
+assert.ok(await exactRelease(),'Deployment changed during crawl audit');console.log('PASS exact release crawl audit '+commit);
