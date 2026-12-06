@@ -43,3 +43,36 @@ test('production invalid requests rejected without CAPTCHA dependency',async()=>
 });
 
 test('guarded edits, withdrawal scrub and atomic calendar removal',async()=>{const {db,sql}=makeDb(),env={DB:db,CALENDAR_EXTRAS_ENABLED:'true'},origin='https://calendar.test';async function call(path,body,cookie=''){const r=await onRequest({request:new Request(origin+'/api/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.9'},body:JSON.stringify(body)}),env,params:{path:path.split('/')}});return {...await r.json(),status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0]||''}}const owner=await call('create',{name:'Owner',timezone:'UTC',mode:'custom',start:dayAt('UTC'),days:3,theme:'classic',relationship:'friends',multi:true});assert.equal(owner.status,201);const path='calendar/'+owner.id;const friend=await call(path+'/message',{door:1,body:'original',sender:'Private name'});assert.equal(friend.status,201);assert.equal((await call(path+'/edit',{message:friend.id,body:'edited'},friend.cookie)).status,200);assert.equal(sql.prepare('SELECT body FROM messages WHERE id=?').get(friend.id).body,'edited');sql.prepare('UPDATE messages SET hidden=1 WHERE id=?').run(friend.id);assert.equal((await call(path+'/edit',{message:friend.id,body:'must not change'},friend.cookie)).status,409);sql.prepare('UPDATE messages SET hidden=0 WHERE id=?').run(friend.id);assert.equal((await call(path+'/edit',{message:friend.id,remove:true},friend.cookie)).status,200);assert.equal(sql.prepare('SELECT sender_name FROM messages WHERE id=?').get(friend.id).sender_name,'[deleted]');assert.equal((await call(path+'/edit',{message:friend.id,body:'resurrect'},friend.cookie)).status,403);sql.prepare("INSERT INTO calendar_extras(calendar_id,welcome,updated_at) VALUES(?,'Private welcome',?)").run(owner.id,Date.now());assert.equal((await call(path+'/delete',{},owner.cookie)).status,200);assert.equal(sql.prepare('SELECT name FROM calendars WHERE id=?').get(owner.id).name,'[deleted]');assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM calendar_extras').get().n,0)});
+
+test('private creation request keys prevent duplicate calendars and support a lost first response without reviving revoked sessions',async()=>{
+ const {db,sql}=makeDb(),env={DB:db},origin='https://calendar.test';
+ async function call(path,body,cookie=''){
+  const r=await onRequest({request:new Request(origin+'/api/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.11'},body:JSON.stringify(body)}),env,params:{path:path.split('/')}});
+  return {...await r.json(),status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0]||''};
+ }
+ const draft={name:'Retry test',timezone:'UTC',mode:'custom',start:dayAt('UTC'),days:2,theme:'classic',requestKey:'a'.repeat(48)};
+ assert.equal((await call('create',{...draft,requestKey:'invalid'})).status,400);
+ const first=await call('create',draft);assert.equal(first.status,201);assert.ok(first.cookie&&first.recovery);
+ assert.notEqual(first.id,draft.requestKey);assert.notEqual(first.id,first.recovery);
+ const lost=await call('create',draft);assert.equal(lost.status,200);assert.equal(lost.id,first.id);assert.equal(lost.cookie,first.cookie);assert.equal(lost.recovery,first.recovery);
+ const retried=await call('create',draft,first.cookie);assert.equal(retried.status,200);assert.equal(retried.id,first.id);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM calendars').get().n,1);
+ const other=await call('create',{...draft,requestKey:'b'.repeat(48)});assert.equal(other.status,201);
+ assert.equal((await call('create',draft,other.cookie)).status,409);
+ const authenticated={...draft,requestKey:'c'.repeat(48)};
+ const owned=await call('create',authenticated,first.cookie);assert.equal(owned.status,201);
+ assert.equal((await call('create',authenticated,first.cookie)).id,owned.id);
+ assert.equal((await call('create',authenticated)).status,409);
+ const restored=await call('recover',{code:first.recovery});assert.equal(restored.status,200);
+ assert.equal((await call('create',draft)).status,409);
+ assert.equal((await call('create',draft,first.cookie)).status,409);
+ assert.equal((await call('create',draft,restored.cookie)).id,first.id);
+ assert.equal((await call('calendar/'+first.id+'/delete',{},restored.cookie)).status,200);
+ assert.equal((await call('create',draft,restored.cookie)).status,409);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM calendars').get().n,3);
+ const concurrent={...draft,requestKey:'d'.repeat(48)};
+ const both=await Promise.all([call('create',concurrent),call('create',concurrent)]);
+ assert.deepEqual(both.map(x=>x.status).sort(),[200,201]);
+ assert.equal(both[0].id,both[1].id);assert.equal(both[0].cookie,both[1].cookie);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM calendars').get().n,4);
+});
