@@ -54,4 +54,6 @@ console.log('Public sales: 18 verified SKUs; temporary diagnostic retired. No li
 let funnel;for(let i=0;i<18;i++){const r=await get('/api/ops/funnel');if(r.status===200){funnel=await r.json();break}if(r.status!==404)throw Error('Funnel HTTP '+r.status);await new Promise(r=>setTimeout(r,5000))}
 assert.equal(funnel?.ok,true,'Aggregate reporting not deployed');assert.equal(funnel.windowDays,7);console.log('Aggregate reporting: OK; optional counters enabled='+funnel.optional.enabled+'; optional schema available='+funnel.optional.schemaAvailable);
 
-const schema=await get('/api/ops/gift-schema');if(schema.ok){const data=await schema.json();console.log('Production gift reaction schema available: '+data.reactionsAvailable)}else console.log('Gift schema check not deployed yet; verify migration separately.');
+const schema=await get('/api/ops/gift-schema');if(schema.ok){const data=await schema.json();console.log('Production gift reaction schema available: '+data.reactionsAvailable)}else console.log('Gift schema check HTTP '+schema.status+'; verify migration separately.');
+// Read-only gift release verification; no new live order.
+assert.equal(catalog.products.filter(p=>p.sku.startsWith('GIFT')).length,12);console.log('Production gift catalog: exactly 12 approved gifts.');
