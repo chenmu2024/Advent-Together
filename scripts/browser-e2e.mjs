@@ -70,15 +70,15 @@ try{
  fs.mkdirSync('test-artifacts',{recursive:true});
  await g.goto(origin+'/gift-shop/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);
  for(const gift of gifts){
-  const item=g.locator('.catalog article').filter({has:g.getByRole('heading',{name:gift.name,exact:true})});await item.getByRole('button',{name:'Preview ↗'}).click();
-  const region=g.getByRole('region',{name:'Product preview'});await region.locator('[data-parcel="'+sceneSpecs[gift.art].parcel+'"]').waitFor();
+  const item=g.locator('.catalog article').filter({has:g.getByRole('heading',{name:gift.name,exact:true})});await item.getByRole('button',{name:'Preview '+gift.name,exact:true}).click();
+  const region=g.getByRole('region',{name:'Product preview'});assert.equal(await region.getByRole('link',{name:'Open a friend’s invitation to send this gift →'}).getAttribute('href'),'/join/');await region.locator('[data-parcel="'+sceneSpecs[gift.art].parcel+'"]').waitFor();
   await region.getByRole('button',{name:'Skip wrapping'}).click();const scene=region.locator('[data-gift-scene="'+gift.art+'"]');await scene.waitFor();assert.equal(await scene.locator('svg[data-art-edition="studio"]').count(),1);assert.equal(await item.locator('svg[data-art-edition="studio"]').count(),1);
   if(gift.art==='aurora'){await scene.getByLabel('Shape the northern lights').fill('100')}else for(let n=0;n<sceneSpecs[gift.art].steps;n++)await scene.locator('.gift-interact').click();
   assert.equal(await scene.getAttribute('data-scene-step'),String(sceneSpecs[gift.art].steps));assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Gift overflow '+gift.sku);
   await scene.screenshot({path:'test-artifacts/'+engine+'-'+gift.sku+'.png',animations:'disabled'});
   if(gift.art==='star')await g.keyboard.press('Escape');else await region.getByRole('button',{name:'Close preview'}).click();await region.waitFor({state:'hidden'});
  }
- console.log(engine+' all 12 original gift previews, parcels, interactions and mobile screenshots passed');
+ await g.goto(origin+'/premium-calendars/');await g.getByRole('heading',{name:'Choose an upgrade for your calendar',exact:true}).waitFor();await g.locator('.catalog article button').first().click();const upgradeDialog=g.getByRole('region',{name:'Product preview'});assert.equal(await upgradeDialog.getByRole('link',{name:'Open my calendar to choose this upgrade →'}).getAttribute('href'),'/my-calendars/');await upgradeDialog.getByRole('button',{name:'Close preview'}).click();await upgradeDialog.waitFor({state:'hidden'});console.log(engine+' all 12 original gift previews, parcels, interactions, owner upgrade routing and mobile screenshots passed');
  await p.goto(management);await p.getByText('YOUR PRIVATE CALENDAR').waitFor();
  let fixtureGifts=gifts.map((gift,i)=>({id:'fixture-'+i,door:0,sender_name:'Local test sender',wrapping:gift.sku}));await p.route(origin+'/api/calendar/'+id+'/collection',r=>r.fulfill({json:{gifts:fixtureGifts}}));
  await p.getByRole('button',{name:'Open my gift collection'}).click();const collection=p.locator('.gift-collection');await collection.waitFor();
