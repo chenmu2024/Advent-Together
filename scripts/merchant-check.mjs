@@ -51,7 +51,7 @@ const retired=await get('/api/ops/pilot-ledger');assert.equal(retired.status,404
 console.log('Public sales: 18 verified SKUs; temporary diagnostic retired. No live order created by CI.');
 
 // Verify the new read-only aggregate route after the updated deployment is reachable.
-let funnel;for(let i=0;i<18;i++){const r=await get('/api/ops/funnel');if(r.status===200){funnel=await r.json();break}if(r.status!==404)throw Error('Funnel HTTP '+r.status);await new Promise(r=>setTimeout(r,5000))}
+let funnel;for(let i=0;i<18;i++){const r=await get('/api/ops/funnel');if(r.status===200){const f=await r.json();if(f.giftStats?.length===12){funnel=f;break}}if(r.status!==404&&r.status!==200)throw Error('Funnel HTTP '+r.status);await new Promise(r=>setTimeout(r,5000))}
 assert.equal(funnel?.ok,true,'Aggregate reporting not deployed');assert.equal(funnel.windowDays,7);console.log('Aggregate reporting: OK; optional counters enabled='+funnel.optional.enabled+'; optional schema available='+funnel.optional.schemaAvailable);
 
 const schema=await get('/api/ops/gift-schema');if(schema.ok){const data=await schema.json();console.log('Production gift reaction schema available: '+data.reactionsAvailable)}else console.log('Gift schema check HTTP '+schema.status+'; verify migration separately.');
