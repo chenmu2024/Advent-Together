@@ -36,6 +36,7 @@ try{
  await p.getByText('✦ YOUR PRIVATE CALENDAR',{exact:true}).waitFor();await p.getByLabel('Maximum dates per friend').fill('4');await p.getByRole('button',{name:'Save settings'}).click();await p.getByText('Settings saved.').waitFor();
  const management=p.url();
  const share=p.locator('.share').first();for(const [label,host] of [['WhatsApp','wa.me'],['Facebook','www.facebook.com']]){const u=new URL(await share.getByRole('link',{name:label,exact:true}).getAttribute('href'));assert.equal(u.hostname,host);assert.ok(decodeURIComponent(u.search).includes(path));assert.ok(!decodeURIComponent(u.search).includes('/recover'));}
+ await share.getByText('Link blocked in a chat or Story?',{exact:true}).click();assert.equal(await share.locator('.invite-fallback code').innerText(),compactInvitationCode(path.split('/').at(-1)));await share.getByRole('button',{name:'Copy invitation message with code',exact:true}).waitFor();
  await share.getByRole('button',{name:'Invitation QR'}).click();await share.getByRole('img',{name:'Invitation QR code'}).waitFor();assert.match(await share.getByRole('img',{name:'Invitation QR code'}).getAttribute('src'),/^data:image\/png/);
  const storyDownload=p.waitForEvent('download');await share.getByRole('button',{name:'Download Story',exact:true}).click();const story=await storyDownload;assert.match(story.suggestedFilename(),/^advent-invitation\.png$/);
  // Verify the actual exported PNG contains the expected invitation-only QR

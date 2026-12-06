@@ -11,7 +11,7 @@ r('group-advent-calendar','Shared Group Advent Calendar for Friends','Make a sha
 r('long-distance-advent-calendar','Long-Distance Advent Calendar','Share a daily surprise across time zones. Doors unlock at midnight in the calendar creator’s chosen time zone.','create',{relationship:'couple'}),
 r('christmas-countdown','Christmas Countdown','See the time remaining until Christmas Day in your local time zone.','countdown',{holiday:'christmas'}),
 r('new-year-countdown','New Year Countdown','Count down to midnight on New Year’s Day in your local time zone.','countdown',{holiday:'newyear'}),
-r('new-year-calendar','New Year Together Calendar','Invite friends to leave a little surprise every day through January 1.','create',{mode:'newyear'}),
+r('new-year-calendar','Free New Year Countdown Calendar With Friends','Create a free interactive New Year countdown calendar with friends. Collect private memories and wishes in eight dated doors from December 25 to January 1, or start later with the remaining dates. No sign-up.','create',{mode:'newyear',h1:'Create a New Year Countdown With Friends'}),
 r('christmas-messages-for-friends','Christmas Messages and Wishes for Friends','Choose warm, funny or thoughtful Christmas wishes for the people you love. Edit them before sending.','ideas'),
 r('advent-calendar-note-ideas','Advent Calendar Note Ideas','Find thoughtful messages and little prompts for your friends’ countdown doors.','ideas',{notes:true}),
 r('christmas-card-maker','Christmas Card Maker','Make a personalized Christmas greeting card and download your design as an image.','card'),
