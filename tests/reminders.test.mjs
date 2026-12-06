@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reminderInstant,reminderFile} from '../shared/reminders.mjs';
+test('reminders use the creator timezone',()=>{assert.equal(reminderInstant('2026-12-25','09:00','Asia/Singapore').date.toISOString(),'2026-12-25T01:00:00.000Z');assert.equal(reminderInstant('2026-12-25','09:00','America/New_York').date.toISOString(),'2026-12-25T14:00:00.000Z')});
+test('DST gap moves to first valid minute; fold chooses earliest',()=>{const gap=reminderInstant('2026-03-08','02:30','America/New_York');assert.equal(gap.date.toISOString(),'2026-03-08T07:00:00.000Z');assert.equal(gap.adjusted,true);const fold=reminderInstant('2026-11-01','01:30','America/New_York');assert.equal(fold.date.toISOString(),'2026-11-01T05:30:00.000Z');assert.equal(fold.adjusted,false)});
+test('ICS has one event per date, UTC instants, no name or recovery data',()=>{const cal={id:'a'.repeat(48),days:2,start_date:'2026-12-24',timezone:'Asia/Singapore',name:'PRIVATE NAME',recovery:'PRIVATE CODE'};const r=reminderFile(cal,'18:15',new Date('2026-12-06T00:00:00Z'));assert.equal(r.count,2);assert.match(r.text,/DTSTART:20261224T101500Z/);assert.match(r.text,/DTSTART:20261225T101500Z/);assert.equal((r.text.match(/BEGIN:VEVENT/g)||[]).length,2);assert.ok(!r.text.includes('PRIVATE'));assert.throws(()=>reminderFile(cal,'24:00'))});
