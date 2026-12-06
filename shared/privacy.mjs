@@ -5,7 +5,7 @@ export const privacySections=[
   ],
   [
     "How we use information",
-    "We use information to create and manage calendars, deliver wishes on the selected date, authenticate visitors, restore access, prevent abuse, respond to support requests and administer optional purchases. Public invitation links expose limited calendar information and progress to people who possess the link. Unlocked private message content is available to the authorized calendar owner. A guest may access their own submitted messages and the recipient’s optional thank-you reaction to those messages. Gift collections are private to the calendar owner and include only unlocked gifts. Gift cards exclude private wishes and invitation identifiers. Share invitation links only with people you trust."
+    "We use information to create and manage calendars, deliver wishes on the selected date, authenticate visitors, restore access, prevent abuse, respond to support requests and administer optional purchases. Public invitation links expose limited calendar information and progress to people who possess the link. Unlocked private message content is available to the authorized calendar owner. A guest may access their own submitted messages and the recipient’s optional thank-you reaction to those messages. Gift collections are private to the calendar owner and include only unlocked gifts. Standard share cards exclude private wishes and invitation identifiers. An optional private card dedication is typed and rendered locally, never uploaded; only the separately downloaded private copy includes it. Share invitation links only with people you trust."
   ],
   [
     "Third-Party Sharing",

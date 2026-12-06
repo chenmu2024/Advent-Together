@@ -5,7 +5,7 @@ export const termsSections=[
   ],
   [
     "Free service and optional purchases",
-    "The core calendar is free. Optional paid product previews do not grant entitlements or charge money until live payments are enabled. Any available purchases, prices and applicable refund conditions will be disclosed before payment."
+    "The core calendar is free. Optional paid previews are free and do not create orders. Digital gifts are one-time purchases for the selected calendar; online access ends at that calendar’s expiry, twelve months after creation. Save unlocked memories before expiration. A confirmed full refund revokes the corresponding paid wrapping or upgrade, while preserving the original wish when available. Applicable mandatory consumer rights remain unaffected."
   ],
   [
     "Disclaimer and limitation of liability",
