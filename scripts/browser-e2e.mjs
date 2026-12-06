@@ -37,7 +37,19 @@ try{
  const management=p.url();
  const share=p.locator('.share').first();for(const [label,host] of [['WhatsApp','wa.me'],['Facebook','www.facebook.com']]){const u=new URL(await share.getByRole('link',{name:label,exact:true}).getAttribute('href'));assert.equal(u.hostname,host);assert.ok(decodeURIComponent(u.search).includes(path));assert.ok(!decodeURIComponent(u.search).includes('/recover'));}
  await share.getByRole('button',{name:'Invitation QR'}).click();await share.getByRole('img',{name:'Invitation QR code'}).waitFor();assert.match(await share.getByRole('img',{name:'Invitation QR code'}).getAttribute('src'),/^data:image\/png/);
- const storyDownload=p.waitForEvent('download');await share.getByRole('button',{name:'Download Story',exact:true}).click();assert.match((await storyDownload).suggestedFilename(),/^advent-invitation\.png$/);
+ const storyDownload=p.waitForEvent('download');await share.getByRole('button',{name:'Download Story',exact:true}).click();const story=await storyDownload;assert.match(story.suggestedFilename(),/^advent-invitation\.png$/);
+ // Verify the actual exported PNG contains the expected invitation-only QR
+ // modules and quiet zone, not merely that a download was triggered.
+ const QR=(await import('qrcode')).default,matrix=QR.create(origin+path,{errorCorrectionLevel:'M'}).modules;
+ const expected=Array.from({length:matrix.size},(_,row)=>Array.from({length:matrix.size},(_,col)=>!!matrix.get(row,col)));
+ const encoded=fs.readFileSync(await story.path()).toString('base64');
+ const pixels=await p.evaluate(async({encoded,expected})=>{
+  const im=new Image();im.src='data:image/png;base64,'+encoded;await im.decode();const canvas=document.createElement('canvas');canvas.width=im.width;canvas.height=im.height;const ctx=canvas.getContext('2d');ctx.drawImage(im,0,0);const n=expected.length,q=4,m=Math.floor(320/(n+2*q)),left=Math.floor((1080-(n+2*q)*m)/2);let mismatches=0;
+  for(let row=-q;row<n+q;row++)for(let col=-q;col<n+q;col++){const black=row>=0&&col>=0&&row<n&&col<n&&expected[row][col];const v=black?0:255;const d=ctx.getImageData(left+(col+q)*m+Math.floor(m/2),1160+(row+q)*m+Math.floor(m/2),1,1).data;if(d[0]!==v||d[1]!==v||d[2]!==v||d[3]!==255)mismatches++;}
+  return {width:im.width,height:im.height,mismatches};
+ },{encoded,expected});
+ assert.deepEqual(pixels,{width:1080,height:1920,mismatches:0});console.log(engine+' Story PNG invitation QR modules and quiet zone verified');
+ fs.mkdirSync('test-artifacts',{recursive:true});fs.copyFileSync(await story.path(),'test-artifacts/'+engine+'-invitation-story.png');
  await p.getByRole('link',{name:'Preview as a friend'}).click();
  await p.getByText('Friend preview · Your own calendar').waitFor();
  await p.getByRole('button',{name:/Door 1, empty/}).click();
