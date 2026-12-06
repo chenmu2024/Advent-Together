@@ -56,7 +56,7 @@ try{
  fs.mkdirSync('test-artifacts',{recursive:true});fs.copyFileSync(await story.path(),'test-artifacts/'+engine+'-invitation-story.png');
  await p.getByRole('link',{name:'Preview as a friend'}).click();
  await p.getByText('Friend preview · Your own calendar').waitFor();
- await p.getByRole('button',{name:/Door 1, empty/}).click();
+ await p.getByRole('button',{name:/Door 1, empty/}).click();assert.ok(await p.locator('.door[data-door-state]').count()>0);
  await p.getByLabel('Your secret message').waitFor();
  assert.equal(await p.getByRole('button',{name:'Send free surprise'}).count(),0);
  await g.goto(origin+'/join/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Invitation code or link').fill(compactInvitationCode(path.split('/').at(-1)));await g.getByRole('button',{name:'Open calendar'}).click();await g.waitForURL(origin+path);await g.getByRole('button',{name:'Save friend’s calendar'}).waitFor();await g.waitForLoadState('networkidle');
@@ -95,7 +95,7 @@ try{
  assert.equal((await post(partyContext,partyApi+'party-message',{...firstParty,body:'Changed after delivery'})).status(),409);
  assert.equal((await partyContext.cookies()).filter(c=>c.name==='at_session').length,0);
  await partyPage.goto(origin+invitationPath(partyId)+'#party='+partyToken);
- await partyPage.getByLabel('Choose a date').selectOption('0');
+ await partyPage.locator('.party-banner').waitFor();await partyPage.getByLabel('Choose a date').selectOption('0');assert.equal(await partyPage.locator('.wish-stationery textarea').count(),1);
  await partyPage.getByLabel('Your name',{exact:true}).fill('Party friend two');
  const creative='Second party wish\n\nA little doodle:\n'+Array.from({length:8},(_,i)=>i===0?'■'+ '□'.repeat(11):'□'.repeat(12)).join('\n')+'\n\nA song for you: https://www.youtube.com/watch?v=dQw4w9WgXcQ';
  await partyPage.getByLabel('Private party wish').fill(creative);
@@ -108,7 +108,7 @@ try{
  assert.deepEqual((await (await partyContext.request.get(origin+'/api/'+partyApi+'own-messages')).json()).messages,[]);
  const partyOpened=await owner.request.get(origin+'/api/'+partyApi+'open?door=0');assert.equal(partyOpened.status(),200);
  const partyNotes=(await partyOpened.json()).messages;assert.equal(partyNotes.length,2);assert.ok(partyNotes.some(m=>m.body===creative));
- await p.goto(origin+'/my-calendar/?id='+partyId);await p.getByRole('heading',{name:'All 2 dates are unlocked.'}).waitFor();await p.getByRole('button',{name:'Celebrate the countdown'}).click();await p.getByRole('heading',{name:'Little moments, lasting memories.'}).waitFor();
+ await p.goto(origin+'/my-calendar/?id='+partyId);await p.getByRole('heading',{name:'All 2 dates are unlocked.'}).waitFor();await p.getByRole('button',{name:'Celebrate the countdown'}).click();await p.getByRole('heading',{name:'Little moments, lasting memories.'}).waitFor();assert.equal(await p.locator('.final-stars i').count(),12);
  await partyPage.waitForLoadState('networkidle');await partyContext.close();
  console.log(engine+' party owner authorization, token scope, replay, separate guest identities, private-note protection, creative delivery and closing celebration verified');
  // Local emulator only: concurrent reads and a single-slot write contention test.
@@ -140,7 +140,7 @@ try{
  console.log(engine+' all 12 actual PNG exports verified using a local UI collection fixture');
  await g.goto(origin+'/help/');await g.getByText('I paid but cannot find my gift',{exact:true}).click();assert.equal(await g.getByRole('link',{name:'Check an order',exact:false}).getAttribute('href'),'/orders/');await g.goto(origin+'/advent-calendar-note-ideas/');await g.getByLabel('Choose a relationship or occasion').selectOption('newyear');assert.equal(await g.locator('.idea-list button').count(),20);assert.equal(await g.getByLabel('Editable wish').inputValue(),notePrompts.newyear[0]);await g.getByRole('button',{name:'Another prompt'}).click();assert.equal(await g.getByLabel('Editable wish').inputValue(),notePrompts.newyear[1]);await g.goto(origin+'/christmas-messages-for-friends/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Tone').selectOption('funny');await g.getByLabel('Recipient (optional)').fill('Casey');await g.getByRole('button',{name:'Generate a wish'}).click();assert.match(await g.getByLabel('Editable wish').inputValue(),/^Casey,/);
  await g.goto(origin+'/demo/');await g.getByText('Explore all ten original themes').waitFor();await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();
- for(const width of [360,390,430]){await g.setViewportSize({width,height:844});for(const page of ['/','/gift-shop/','/demo/']){await g.goto(origin+page);await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),page+' overflow at '+width);await g.waitForLoadState('networkidle')}}await g.emulateMedia({reducedMotion:'reduce'});await g.goto(origin+'/demo/');await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();console.log(engine+' 360/390/430px and reduced-motion public layout; invitation QR, Story and external share URLs verified');
+ for(const width of [360,390,430]){await g.setViewportSize({width,height:844});for(const page of ['/','/gift-shop/','/demo/']){await g.goto(origin+page);await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),page+' overflow at '+width);await g.waitForLoadState('networkidle')}}await g.emulateMedia({reducedMotion:'reduce'});await g.goto(origin+'/demo/');await g.getByRole('button',{name:'Christmas Village',exact:true}).click();await g.locator('.calendar-board.village').waitFor();await g.locator('.calendar-board .door[data-door-state]').first().waitFor();assert.equal(await g.locator('.calendar-board .door[data-door-state]').count(),24);assert.ok(await g.locator('.door-state-label').count()===24);await g.goto(origin+'/gift-shop/');await g.getByRole('button',{name:'Preview Golden Star',exact:true}).click();const reducedGift=g.locator('.product-dialog[open]');await reducedGift.waitFor();await reducedGift.getByRole('button',{name:'Unwrap preview',exact:false}).click();await reducedGift.locator('[data-gift-scene="star"]').waitFor();assert.equal(await reducedGift.locator('.letter-unfold').evaluate(el=>getComputedStyle(el).animationName),'none');await g.keyboard.press('Escape');console.log(engine+' 360/390/430px layout, door states, reduced-motion reveal and invitation shares verified');
  fs.mkdirSync('test-artifacts',{recursive:true});
  await p.screenshot({path:'test-artifacts/'+engine+'-owner-desktop.png',fullPage:true});
  await g.screenshot({path:'test-artifacts/'+engine+'-demo-mobile.png',fullPage:true});
