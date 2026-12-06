@@ -59,7 +59,7 @@ try{
  await p.getByRole('button',{name:/Door 1, empty/}).click();
  await p.getByLabel('Your secret message').waitFor();
  assert.equal(await p.getByRole('button',{name:'Send free surprise'}).count(),0);
- await g.goto(origin+'/join/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Invitation code or link').fill(compactInvitationCode(path.split('/').at(-1)));await g.getByRole('button',{name:'Open calendar'}).click();await g.waitForURL(origin+path);
+ await g.goto(origin+'/join/');await g.waitForFunction(()=>document.querySelectorAll('astro-island[ssr]').length===0);await g.getByLabel('Invitation code or link').fill(compactInvitationCode(path.split('/').at(-1)));await g.getByRole('button',{name:'Open calendar'}).click();await g.waitForURL(origin+path);await g.getByRole('button',{name:'Save friend’s calendar'}).waitFor();await g.waitForLoadState('networkidle');
  await g.goto(origin+path+'?door=1');await g.getByText(/Your friend invited you to fill door 1/).waitFor();await g.getByRole('button',{name:'Save friend’s calendar'}).click();await g.getByText('Saved on this browser only.').waitFor();await g.getByRole('button',{name:'Leave a wish',exact:false}).first().click();
  await g.getByLabel('Your name',{exact:true}).fill('E2E Friend');
  await g.getByLabel('Your secret message').fill('A private test wish.');
