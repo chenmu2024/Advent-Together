@@ -1,0 +1,340 @@
+{
+  "kind": "seo-live",
+  "production": "https://adventcalendarforfriends.online",
+  "status": "PASS",
+  "observed_at": "2026-12-13T10:30:10.981Z",
+  "revision": "31f9d56e5aaf0df9520da0e89636b0019ae274cf",
+  "scope": "Existing exact-release public sitemap HTTP observations; excludes private routes and user data; no actual indexing or crawler identity claim",
+  "pages": [
+    {
+      "route": "/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/12-day-advent-calendar/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/12-day-advent-calendar/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/12-day-advent-calendar/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/7-day-advent-calendar/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/7-day-advent-calendar/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/7-day-advent-calendar/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/about/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/about/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/about/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/advent-calendar-for-couples/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/advent-calendar-for-couples/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/advent-calendar-for-couples/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/advent-calendar-for-family/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/advent-calendar-for-family/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/advent-calendar-for-family/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/advent-calendar-maker/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/advent-calendar-maker/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/advent-calendar-maker/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/advent-calendar-note-ideas/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/advent-calendar-note-ideas/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/advent-calendar-note-ideas/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/christmas-card-maker/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/christmas-card-maker/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/christmas-card-maker/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/christmas-countdown/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/christmas-countdown/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/christmas-countdown/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/christmas-messages-for-friends/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/christmas-messages-for-friends/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/christmas-messages-for-friends/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/contact/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/contact/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/contact/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/cookies/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/cookies/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/cookies/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/demo/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/demo/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/demo/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/gift-shop/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/gift-shop/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/gift-shop/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/group-advent-calendar/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/group-advent-calendar/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/group-advent-calendar/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/help/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/help/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/help/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/how-it-works/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/how-it-works/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/how-it-works/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/last-minute-advent-calendar/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/last-minute-advent-calendar/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/last-minute-advent-calendar/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/long-distance-advent-calendar/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/long-distance-advent-calendar/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/long-distance-advent-calendar/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/new-year-calendar/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/new-year-calendar/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/new-year-calendar/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/new-year-countdown/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/new-year-countdown/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/new-year-countdown/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/premium-calendars/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/premium-calendars/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/premium-calendars/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/pricing/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/pricing/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/pricing/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/privacy/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/privacy/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/privacy/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/refund-policy/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/refund-policy/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/refund-policy/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    },
+    {
+      "route": "/terms/",
+      "http_status": 200,
+      "final_url": "https://adventcalendarforfriends.online/terms/",
+      "canonical": [
+        "https://adventcalendarforfriends.online/terms/"
+      ],
+      "robots_meta": [
+        "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+      ],
+      "sitemap_listed": true
+    }
+  ],
+  "provenance": {
+    "source_run": 49098478005,
+    "artifact_id": 16669911046,
+    "entry": "seo-live.json",
+    "source_sha256": "9b87e0f5a16dd25156e59c27616df351efbbbc423f1a6922eb9fc3a314999ea6"
+  }
+}
