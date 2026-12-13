@@ -22,3 +22,12 @@ jobs:
           package-manager-cache: false
       - name: Verify public production crawlability
         run: node scripts/crawl-audit.mjs
+      - name: Retain shared SEO evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: advent-production-seo-evidence
+          path: qa-seo/
+          retention-days: 7
+          if-no-files-found: warn
